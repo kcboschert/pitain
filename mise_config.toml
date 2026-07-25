@@ -1,0 +1,9 @@
+[tools]
+go = "latest"
+jq = "latest"
+node = "latest"
+neovim = "latest"
+pi = "latest"
+python = "latest"
+ripgrep = "latest"
+uv = "latest"

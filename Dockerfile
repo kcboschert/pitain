@@ -1,0 +1,20 @@
+FROM debian:stable-slim
+
+RUN <<EOF
+  set -ex
+  apt-get update
+  apt-get install -y extrepo
+  extrepo enable mise
+  apt-get remove -y --auto-remove extrepo
+  apt-get update
+  apt-get install -y build-essential curl dnsutils git iputils-ping mise net-tools
+  rm -rf /var/lib/apt/lists/*
+EOF
+
+WORKDIR /root
+
+ENV EDITOR=nvim
+
+COPY mise_config.toml /etc/mise/config.toml
+
+RUN echo 'eval "$(mise activate bash)"' >> "$HOME/.bashrc" && mise bootstrap

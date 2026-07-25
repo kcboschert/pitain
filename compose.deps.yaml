@@ -1,0 +1,30 @@
+services:
+  llamacpp:
+    command: "--sleep-idle-seconds 600"
+    container_name: pipod-llamacpp
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda13
+    gpus: all
+    devices:
+      - "nvidia.com/gpu=all"
+    volumes:
+      - ${HOME}/.cache/huggingface/hub:/root/.cache/huggingface/hub
+    networks:
+      - default
+  ollama:
+    container_name: pipod-ollama
+    image: ollama/ollama
+    gpus: all
+    devices:
+      - "nvidia.com/gpu=all"
+    environment:
+      OLLAMA_MODELS: /usr/share/ollama/.ollama/models
+      OLLAMA_CONTEXT_LENGTH: 131072
+    volumes:
+      - ${OLLAMA_MODELS:-/usr/share/ollama/.ollama/models}:/usr/share/ollama/.ollama/models # ollama doesn't like symlinks on the models directory on the host, so we allow for an alternative
+    networks:
+      - default
+
+networks:
+  default:
+    name: pipod-deps
+    driver: bridge

@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Directory containing this script and the compose files
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
+PIPOD_DIR="${PIPOD_DIR:-$SCRIPT_DIR}"
+
+DEPS_COMPOSE="$PIPOD_DIR/compose.deps.yaml"
+AGENT_COMPOSE="$PIPOD_DIR/compose.agent.yaml"
+
+DEPS_PROJECT="pipod-deps"
+
+WORKDIR="$(pwd)"
+# Sanitize directory name for podman project/container names
+WORK_DIR_NAME="$(basename "$WORKDIR" | tr '[:upper:]' '[:lower:]')"
+# Portable 8-char hash of the full path so /foo/bar and /baz/bar don't collide
+if command -v sha256sum >/dev/null 2>&1; then
+  WORK_DIR_HASH="$(printf '%s' "$WORKDIR" | sha256sum | cut -c1-8)"
+else
+  WORK_DIR_HASH="$(printf '%s' "$WORKDIR" | shasum -a 256 | cut -c1-8)"
+fi
+
+AGENT_PROJECT="pipod-${WORK_DIR_NAME}-${WORK_DIR_HASH}"
+AGENT_CONTAINER="$AGENT_PROJECT"
+
+usage() {
+  cat <<EOF
+Usage: $(basename "$0") [up|down|deps|deps-down|logs|exec|status]
+
+  up        Start shared deps + the agent for this directory (default)
+  down      Stop the agent for this directory
+  deps      Start/restart the shared dependency services
+  downdeps  Stop the shared dependency services
+  logs      Tail the shared dependency logs
+  exec      Open a shell in the running agent (pass a command to run it instead)
+  status    List running pipod containers
+  update    Pull & rebuild pipod images
+EOF
+}
+
+cmd="${1:-up}"
+shift || true
+
+case "$cmd" in
+up)
+  echo "Starting shared dependencies (project: $DEPS_PROJECT)..."
+  podman compose -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" up -d "$@"
+
+  echo "Starting agent for: $WORKDIR"
+  echo "  project:   $AGENT_PROJECT"
+  echo "  container: $AGENT_CONTAINER"
+  PIPOD_WORKDIR="$WORKDIR" \
+    PIPOD_CONTAINER_NAME="$AGENT_CONTAINER" \
+    PIPOD_DIR_NAME="${WORK_DIR_NAME}" \
+    podman compose -p "$AGENT_PROJECT" -f "$AGENT_COMPOSE" up -d "$@"
+  podman exec -it "$AGENT_CONTAINER" "${@:-/bin/bash}"
+  ;;
+
+exec)
+  podman exec -it "$AGENT_CONTAINER" "${@:-/bin/bash}"
+  ;;
+
+down)
+  echo "Stopping agent for: $WORKDIR"
+  PIPOD_CONTAINER_NAME="$AGENT_CONTAINER" \
+    podman compose -p "$AGENT_PROJECT" -f "$AGENT_COMPOSE" down "$@"
+  ;;
+
+deps)
+  podman compose -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" up -d "$@"
+  ;;
+
+logs)
+  podman compose -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" logs -f "$@"
+  ;;
+
+downdeps)
+  podman compose -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" down "$@"
+  ;;
+
+status)
+  podman ps --filter name=pipod --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}\t{{.Image}}'
+  ;;
+
+update)
+  podman compose -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" pull
+  PIPOD_CONTAINER_NAME="$AGENT_CONTAINER" \
+    podman compose -p "$AGENT_PROJECT" -f "$AGENT_COMPOSE" build --pull --no-cache
+  ;;
+
+-h | --help | help)
+  usage
+  exit 0
+  ;;
+
+*)
+  echo "Unknown command: $cmd" >&2
+  usage >&2
+  exit 1
+  ;;
+esac

@@ -1,0 +1,3 @@
+- [ ] Profiles for llama.cpp & ollama mode
+- [ ] A command to tear all pipod containers down
+- [ ] If the last time we started pipod was more than a week ago, automatically run `update` at the beginning of the `up` command

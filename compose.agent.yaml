@@ -1,0 +1,24 @@
+services:
+  pipod:
+    container_name: ${PIPOD_CONTAINER_NAME:?PIPOD_CONTAINER_NAME is required}
+    image: pipod
+    build:
+      context: .
+      pull: true
+    working_dir: /root/${PIPOD_DIR_NAME}
+    environment:
+      OLLAMA_API_BASE: http://ollama:11434
+      LLAMA_SERVER_URL: http://llamacpp:8080
+      FACELIFT_THEME: tokyo-night
+    volumes:
+      - ~/.agents:/root/.agents
+      - ~/.pi:/root/.pi
+      - ${PIPOD_WORKDIR}:/root/${PIPOD_DIR_NAME}
+    networks:
+      - pipod-deps
+    stdin_open: true
+    tty: true
+
+networks:
+  pipod-deps:
+    external: true
