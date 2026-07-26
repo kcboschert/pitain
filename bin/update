@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -e
+
+echo "Updating system packages..."
+apt-get update
+apt-get upgrade -y
+
+echo "Updating mise tools..."
+mise up
+
+echo "Update complete."

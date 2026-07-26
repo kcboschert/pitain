@@ -14,6 +14,7 @@ services:
       - ~/.agents:/root/.agents
       - ~/.pi:/root/.pi
       - ${PIPOD_WORKDIR}:/root/${PIPOD_DIR_NAME}
+      - ./bin:/usr/local/bin:ro
     networks:
       - pipod-deps
     stdin_open: true
