@@ -1,4 +1,4 @@
 - [x] figure out why it takes a while for the agent container to be stopped. we see the message `WARN[0010] StopSignal SIGTERM failed to stop container pipod-pipod-3117b98b in 10 seconds, resorting to SIGKILL` when we run `pipod down`.
+- [x] Add a `downall` command that stops ALL pipod containers
 - [ ] Profiles for llama.cpp & ollama mode
-- [ ] A command to tear all pipod containers down
 - [ ] If the last time we started pipod was more than a week ago, automatically run `update` at the beginning of the `up` command

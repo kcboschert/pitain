@@ -25,16 +25,17 @@ AGENT_CONTAINER="$AGENT_PROJECT"
 
 usage() {
   cat <<EOF
-Usage: $(basename "$0") [up|down|deps|deps-down|logs|exec|status]
+Usage: $(basename "$0") [up|down|deps|deps-down|logs|exec|ps|downall|help]
 
-  up        Start shared deps + the agent for this directory (default)
   down      Stop the agent for this directory
-  deps      Start/restart the shared dependency services
+  downall   Stop ALL pipod containers
   downdeps  Stop the shared dependency services
-  logs      Tail the shared dependency logs
   exec      Open a shell in the running agent (pass a command to run it instead)
-  status    List running pipod containers
+  logs      Tail the shared dependency logs
+  ps        List running pipod containers
+  up        Start shared deps + the agent for this directory (default)
   update    Pull & rebuild pipod images
+  help      Show this help message
 EOF
 }
 
@@ -66,6 +67,18 @@ down)
     podman compose -p "$AGENT_PROJECT" -f "$AGENT_COMPOSE" down "$@"
   ;;
 
+downall)
+  echo "Stopping all pipod containers..."
+  CONTAINERS=$(podman ps -q --filter name=pipod)
+  if [ -z "$CONTAINERS" ]; then
+    echo "No pipod containers found."
+  else
+    for CONTAINER in $CONTAINERS; do
+      podman stop "$CONTAINER"
+    done
+  fi
+  ;;
+
 deps)
   podman compose -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" up -d "$@"
   ;;
@@ -78,7 +91,7 @@ downdeps)
   podman compose -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" down "$@"
   ;;
 
-status)
+ps)
   podman ps --filter name=pipod --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}\t{{.Image}}'
   ;;
 
