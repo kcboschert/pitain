@@ -1,5 +1,6 @@
 services:
   pipod:
+    init: true
     container_name: ${PIPOD_CONTAINER_NAME:?PIPOD_CONTAINER_NAME is required}
     image: pipod
     build:

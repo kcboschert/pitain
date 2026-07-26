@@ -20,4 +20,7 @@ COPY mise_config.toml /etc/mise/config.toml
 RUN echo 'eval "$(mise activate bash)"' >> "$HOME/.bashrc" && mise bootstrap
 
 COPY bin/ /usr/local/bin/
-RUN chmod +x /usr/local/bin/update
+
+STOPSIGNAL SIGKILL
+
+CMD ["bash"]
