@@ -1,12 +1,12 @@
 services:
-  pipod:
+  pitain:
     init: true
-    container_name: ${PIPOD_CONTAINER_NAME:?PIPOD_CONTAINER_NAME is required}
-    image: pipod
+    container_name: ${PITAIN_CONTAINER_NAME:?PITAIN_CONTAINER_NAME is required}
+    image: pitain
     build:
       context: .
       pull: true
-    working_dir: /root/${PIPOD_DIR_NAME}
+    working_dir: /root/${PITAIN_DIR_NAME}
     environment:
       LLAMA_BASE_URL: http://llamacpp:8080
       LLAMA_SERVER_URL: http://llamacpp:8080
@@ -14,13 +14,13 @@ services:
     volumes:
       - ~/.agents:/root/.agents
       - ~/.pi:/root/.pi
-      - ${PIPOD_WORKDIR}:/root/${PIPOD_DIR_NAME}
+      - ${PITAIN_WORKDIR}:/root/${PITAIN_DIR_NAME}
       - ./bin:/usr/local/bin:ro
     networks:
-      - pipod-deps
+      - pitain-deps
     stdin_open: true
     tty: true
 
 networks:
-  pipod-deps:
+  pitain-deps:
     external: true

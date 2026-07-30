@@ -3,12 +3,12 @@ set -euo pipefail
 
 # Directory containing this script and the compose files
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
-PIPOD_DIR="${PIPOD_DIR:-$SCRIPT_DIR}"
+PITAIN_DIR="${PITAIN_DIR:-$SCRIPT_DIR}"
 
-DEPS_COMPOSE="$PIPOD_DIR/compose.deps.yaml"
-AGENT_COMPOSE="$PIPOD_DIR/compose.agent.yaml"
+DEPS_COMPOSE="$PITAIN_DIR/compose.deps.yaml"
+AGENT_COMPOSE="$PITAIN_DIR/compose.agent.yaml"
 
-DEPS_PROJECT="pipod-deps"
+DEPS_PROJECT="pitain-deps"
 
 WORKDIR="$(pwd)"
 # Sanitize directory name for podman project/container names
@@ -20,7 +20,7 @@ else
   WORK_DIR_HASH="$(printf '%s' "$WORKDIR" | shasum -a 256 | cut -c1-8)"
 fi
 
-AGENT_PROJECT="pipod-${WORK_DIR_NAME}-${WORK_DIR_HASH}"
+AGENT_PROJECT="pitain-${WORK_DIR_NAME}-${WORK_DIR_HASH}"
 AGENT_CONTAINER="$AGENT_PROJECT"
 
 usage() {
@@ -28,13 +28,13 @@ usage() {
 Usage: $(basename "$0") [up|down|deps|deps-down|logs|exec|ps|downall|help]
 
   down      Stop the agent for this directory
-  downall   Stop ALL pipod containers
+  downall   Stop ALL pitain containers
   downdeps  Stop the shared dependency services
   exec      Open a shell in the running agent (pass a command to run it instead)
   logs      Tail the shared dependency logs
-  ps        List running pipod containers
+  ps        List running pitain containers
   up        Start shared deps + the agent for this directory (default)
-  update    Pull & rebuild pipod images
+  update    Pull & rebuild pitain images
   help      Show this help message
 EOF
 }
@@ -50,9 +50,9 @@ up)
   echo "Starting agent for: $WORKDIR"
   echo "  project:   $AGENT_PROJECT"
   echo "  container: $AGENT_CONTAINER"
-  PIPOD_WORKDIR="$WORKDIR" \
-    PIPOD_CONTAINER_NAME="$AGENT_CONTAINER" \
-    PIPOD_DIR_NAME="${WORK_DIR_NAME}" \
+  PITAIN_WORKDIR="$WORKDIR" \
+    PITAIN_CONTAINER_NAME="$AGENT_CONTAINER" \
+    PITAIN_DIR_NAME="${WORK_DIR_NAME}" \
     podman compose -p "$AGENT_PROJECT" -f "$AGENT_COMPOSE" up -d "$@"
   podman exec -it "$AGENT_CONTAINER" "${@:-/bin/bash}"
   ;;
@@ -63,15 +63,15 @@ exec)
 
 down)
   echo "Stopping agent for: $WORKDIR"
-  PIPOD_CONTAINER_NAME="$AGENT_CONTAINER" \
+  PITAIN_CONTAINER_NAME="$AGENT_CONTAINER" \
     podman compose -p "$AGENT_PROJECT" -f "$AGENT_COMPOSE" down "$@"
   ;;
 
 downall)
-  echo "Stopping all pipod containers..."
-  CONTAINERS=$(podman ps -q --filter name=pipod)
+  echo "Stopping all pitain containers..."
+  CONTAINERS=$(podman ps -q --filter name=pitain)
   if [ -z "$CONTAINERS" ]; then
-    echo "No pipod containers found."
+    echo "No pitain containers found."
   else
     for CONTAINER in $CONTAINERS; do
       podman stop "$CONTAINER"
@@ -92,12 +92,12 @@ downdeps)
   ;;
 
 ps)
-  podman ps --filter name=pipod --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}\t{{.Image}}'
+  podman ps --filter name=pitain --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}\t{{.Image}}'
   ;;
 
 update)
   podman compose -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" pull
-  PIPOD_CONTAINER_NAME="$AGENT_CONTAINER" \
+  PITAIN_CONTAINER_NAME="$AGENT_CONTAINER" \
     podman compose -p "$AGENT_PROJECT" -f "$AGENT_COMPOSE" build --pull --no-cache
   ;;
 

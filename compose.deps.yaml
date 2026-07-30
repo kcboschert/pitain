@@ -1,7 +1,7 @@
 services:
   llamacpp:
     command: "--sleep-idle-seconds 600"
-    container_name: pipod-llamacpp
+    container_name: pitain-llamacpp
     image: ghcr.io/ggml-org/llama.cpp:server-cuda13
     gpus: all
     devices:
@@ -13,7 +13,7 @@ services:
     networks:
       - default
   ollama:
-    container_name: pipod-ollama
+    container_name: pitain-ollama
     image: ollama/ollama
     gpus: all
     devices:
@@ -28,5 +28,5 @@ services:
 
 networks:
   default:
-    name: pipod-deps
+    name: pitain-deps
     driver: bridge

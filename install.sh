@@ -15,10 +15,10 @@ sudo -v
 sudo mkdir -p "$DEST_DIR"
 
 BASE_DIR=$(pwd)
-sudo tee "$DEST_DIR/pipod" <<EOF
+sudo tee "$DEST_DIR/pitain" <<EOF
 #!/usr/bin/env bash
-exec "$BASE_DIR/pipod" "\$@"
+exec "$BASE_DIR/pitain" "\$@"
 EOF
-sudo chmod +x "$DEST_DIR/pipod"
+sudo chmod +x "$DEST_DIR/pitain"
 
-echo "Installed to $DEST_DIR"
+echo "Installed to $DEST_DIR/pitain"
