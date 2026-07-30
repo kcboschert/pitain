@@ -25,7 +25,7 @@ AGENT_CONTAINER="$AGENT_PROJECT"
 
 usage() {
   cat <<EOF
-Usage: $(basename "$0") [up|down|deps|deps-down|logs|exec|ps|downall|help]
+Usage: $(basename "$0") [COMMAND]
 
   down      Stop the agent for this directory
   downall   Stop ALL pitain containers
@@ -33,7 +33,7 @@ Usage: $(basename "$0") [up|down|deps|deps-down|logs|exec|ps|downall|help]
   exec      Open a shell in the running agent (pass a command to run it instead)
   logs      Tail the shared dependency logs
   ps        List running pitain containers
-  up        Start shared deps + the agent for this directory (default)
+  up        Start the agent, shared dependencies, and exec (default)
   update    Pull & rebuild pitain images
   help      Show this help message
 EOF
@@ -98,7 +98,7 @@ ps)
 update)
   podman compose -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" pull
   PITAIN_CONTAINER_NAME="$AGENT_CONTAINER" \
-    podman compose -p "$AGENT_PROJECT" -f "$AGENT_COMPOSE" build --pull --no-cache
+    podman compose -p "$AGENT_PROJECT" -f "$AGENT_COMPOSE" build --pull
   ;;
 
 -h | --help | help)
