@@ -1,4 +1,8 @@
-- [x] figure out why it takes a while for the agent container to be stopped. we see the message `WARN[0010] StopSignal SIGTERM failed to stop container pipod-pipod-3117b98b in 10 seconds, resorting to SIGKILL` when we run `pipod down`.
-- [x] Add a `downall` command that stops ALL pipod containers
-- [ ] Profiles for llama.cpp & ollama mode
-- [ ] If the last time we started pipod was more than a week ago, automatically run `update` at the beginning of the `up` command
+- [ ] Config file for option persistence
+- [ ] Method of using a non-CUDA llama.cpp image
+- [ ] Finish Ollama config
+- [ ] Profiles for separate llama.cpp & ollama mode
+- [ ] Named volumes for mise tools so tools added after the image has been built are persisted
+  - [ ] requires the tools we pre-install to be installed in another directory
+- [ ] Method of disabling web access
+- [ ] Option to use Docker instead of podman
