@@ -19,6 +19,12 @@
 
 ## Quick Start
 
+```bash
+git clone https://github.com/kcboschert/pitain.git ~/pitain && cd ~/pitain && ./install.sh
+cd /my/project
+pitain
+```
+
 ### Prerequisites
 
 - [Podman](https://podman.io/)
@@ -57,17 +63,7 @@ pitain down
 pitain up
 # run a command in the agent container
 pitain exec ls -la
+
+# see the full list of commands
+pitain help
 ```
-
-## Commands
-
-| Command | Description |
-| --------- | ------------- |
-| `up` | Start shared dependencies and the agent for the current directory. |
-| `down` | Stop the agent for the current directory. |
-| `downall` | Stop **all** running `pitain` containers globally. |
-| `downdeps` | Stop only the shared dependency services. |
-| `logs` | Tail the logs of the shared dependency services. |
-| `exec` | Open an interactive shell or execute a command inside the agent. |
-| `ps` | List all running `pitain` containers and their status. |
-| `update` | Pull dependency images and rebuild the `pitain` image. |
