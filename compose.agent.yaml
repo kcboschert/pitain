@@ -12,10 +12,12 @@ services:
       LLAMA_SERVER_URL: http://llamacpp:8080
       OLLAMA_API_BASE: http://ollama:11434
     volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /etc/timezone:/etc/timezone:ro
+      - ./bin:/usr/local/bin:ro
       - ~/.agents:/root/.agents
       - ~/.pi:/root/.pi
       - ${PITAIN_WORKDIR}:/root/${PITAIN_DIR_NAME}
-      - ./bin:/usr/local/bin:ro
     networks:
       - pitain-deps
     stdin_open: true
