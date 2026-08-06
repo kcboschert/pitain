@@ -8,6 +8,7 @@ services:
       pull: true
     working_dir: /root/${PITAIN_DIR_NAME}
     environment:
+      PITAIN_PROVIDER: ${PITAIN_PROVIDER}
       LLAMA_BASE_URL: http://llamacpp:8080
       LLAMA_SERVER_URL: http://llamacpp:8080
       OLLAMA_API_BASE: http://ollama:11434

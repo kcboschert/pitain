@@ -1,7 +1,8 @@
-- [ ] Config file for option persistence
+- [X] Config file for option persistence
+- [ ] Use something other than bash for the start script
 - [ ] Method of using a non-CUDA llama.cpp image
 - [ ] Finish Ollama config
-- [ ] Profiles for separate llama.cpp & ollama mode
+- [X] Profiles for separate llama.cpp & ollama mode
 - [ ] Named volumes for mise tools so tools added after the image has been built are persisted
   - [ ] requires the tools we pre-install to be installed in another directory
 - [ ] Method of disabling web access

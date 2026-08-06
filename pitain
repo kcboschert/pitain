@@ -5,6 +5,25 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 PITAIN_DIR="${PITAIN_DIR:-$SCRIPT_DIR}"
 
+# Configuration
+CONFIG_FILE="$HOME/.config/pitain.yaml"
+PITAIN_PROVIDER=""
+
+if [ -f "$CONFIG_FILE" ]; then
+  PITAIN_PROVIDER=$(mise x -- yq '.provider' "$CONFIG_FILE" 2>/dev/null | tr -d '"' | xargs)
+fi
+
+if [ "$PITAIN_PROVIDER" == "null" ] || [ -z "$PITAIN_PROVIDER" ]; then
+  PITAIN_PROVIDER="llamacpp"
+fi
+
+if [ "$PITAIN_PROVIDER" != "llamacpp" ] && [ "$PITAIN_PROVIDER" != "ollama" ]; then
+  echo "Error: Invalid provider '$PITAIN_PROVIDER' in $CONFIG_FILE. Must be 'llamacpp' or 'ollama'." >&2
+  exit 1
+fi
+
+export PITAIN_PROVIDER
+
 DEPS_COMPOSE="$PITAIN_DIR/compose.deps.yaml"
 AGENT_COMPOSE="$PITAIN_DIR/compose.agent.yaml"
 
@@ -45,7 +64,7 @@ shift || true
 case "$cmd" in
 up)
   echo "Starting shared dependencies (project: $DEPS_PROJECT)..."
-  podman compose -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" up -d "$@"
+  podman compose --profile "$PITAIN_PROVIDER" -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" up -d "$@"
 
   echo "Starting agent for: $WORKDIR"
   echo "  project:   $AGENT_PROJECT"
@@ -80,15 +99,15 @@ downall)
   ;;
 
 deps)
-  podman compose -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" up -d "$@"
+  podman compose --profile "$PITAIN_PROVIDER" -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" up -d "$@"
   ;;
 
 logs)
-  podman compose -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" logs -f "$@"
+  podman compose --profile "$PITAIN_PROVIDER" -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" logs -f "$@"
   ;;
 
 downdeps)
-  podman compose -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" down "$@"
+  podman compose --profile "$PITAIN_PROVIDER" -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" down "$@"
   ;;
 
 ps)
@@ -96,9 +115,9 @@ ps)
   ;;
 
 update)
-  podman compose -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" pull
+  podman compose --profile "$PITAIN_PROVIDER" -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" pull
   PITAIN_CONTAINER_NAME="$AGENT_CONTAINER" \
-    podman compose -p "$AGENT_PROJECT" -f "$AGENT_COMPOSE" build --pull
+    podman compose --profile "$PITAIN_PROVIDER" -p "$AGENT_PROJECT" -f "$AGENT_COMPOSE" build --pull
   ;;
 
 -h | --help | help)
