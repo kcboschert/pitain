@@ -47,11 +47,11 @@ usage() {
 Usage: $(basename "$0") [COMMAND]
 
   down      Stop the agent for this directory
-  downall   Stop ALL pitain containers
+  downall   Stop ALL pi-tainers
   downdeps  Stop the shared dependency services
   exec      Open a shell in the running agent (pass a command to run it instead)
   logs      Tail the shared dependency logs
-  ps        List running pitain containers
+  ps        List running pi-tainers
   up        Start the agent, shared dependencies, and exec (default)
   update    Pull & rebuild pitain images
   help      Show this help message
@@ -87,10 +87,10 @@ down)
   ;;
 
 downall)
-  echo "Stopping all pitain containers..."
+  echo "Stopping all pi-tainers..."
   CONTAINERS=$(podman ps -q --filter name=pitain)
   if [ -z "$CONTAINERS" ]; then
-    echo "No pitain containers found."
+    echo "No pi-tainers found."
   else
     for CONTAINER in $CONTAINERS; do
       podman stop "$CONTAINER"
