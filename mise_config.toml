@@ -1,5 +1,6 @@
 [tools]
 dotnet = ["9"]
+git-lfs = "latest"
 go = "latest"
 jq = "latest"
 node = "latest"
