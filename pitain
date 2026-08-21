@@ -117,7 +117,7 @@ ps)
 update)
   podman compose --profile "$PITAIN_PROVIDER" -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" pull
   PITAIN_CONTAINER_NAME="$AGENT_CONTAINER" \
-    podman compose --profile "$PITAIN_PROVIDER" -p "$AGENT_PROJECT" -f "$AGENT_COMPOSE" build --pull
+    podman compose --profile "$PITAIN_PROVIDER" -p "$AGENT_PROJECT" -f "$AGENT_COMPOSE" build --pull --no-cache
   ;;
 
 -h | --help | help)
