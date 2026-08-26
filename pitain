@@ -58,6 +58,61 @@ Usage: $(basename "$0") [COMMAND]
 EOF
 }
 
+# Prints the llama.cpp `server` image tag suffix which best suits this host
+# Override with LLAMA_BACKEND=cuda|rocm|vulkan|intel|musa|cpu
+llama_server_suffix() {
+  local forced="${LLAMA_BACKEND:-}"
+  [ -n "$forced" ] && {
+    [ "$forced" = "cpu" ] && echo "" || echo "-$forced"
+    return 0
+  }
+
+  #TODO: should this error if nvidia-container-toolkit isn't present on the host?
+  if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1; then
+    local drv
+    drv="$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -n1 || true)"
+    local major="${drv%%.*}"
+    if [ -n "${major}" ] && [ "$major" -ge 580 ]; then
+      echo "-cuda13" # driver new enough for CUDA 13
+    else
+      echo "-cuda" # CUDA 12 — broadest compatibility
+    fi
+    return 0
+  fi
+
+  # discover via PCI
+  local gpus
+  if command -v lspci >/dev/null 2>&1 &&
+    gpus="$(lspci -nn 2>/dev/null | grep -iE 'vga|3d|display')" &&
+    [ -n "$gpus" ]; then
+    case "$gpus" in
+    *[Aa][Mm][Dd]*)
+      echo "-vulkan" # using vulkan everywhere over ROCm for now
+      return 0
+      ;;
+    *[Ii]ntel*)
+      echo "-intel"
+      return 0
+      ;;
+    *[Mm]oore* | [Tt]hreads*)
+      echo "-musa"
+      return 0
+      ;;
+    esac
+  fi
+
+  # Intel/AMD iGPUs
+  if compgen -G "/dev/dri/renderD*" >/dev/null; then
+    echo "-vulkan"
+    return 0
+  fi
+
+  # CPU-only default
+  echo ""
+}
+export LLAMACPP_FLAVOR
+LLAMACPP_FLAVOR=$(llama_server_suffix)
+
 cmd="${1:-up}"
 shift || true
 
