@@ -46,6 +46,7 @@ usage() {
   cat <<EOF
 Usage: $(basename "$0") [COMMAND]
 
+  deps      Start the shared dependency services
   down      Stop the agent for this directory
   downall   Stop ALL pi-tainers
   downdeps  Stop the shared dependency services
