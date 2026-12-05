@@ -2,6 +2,7 @@
 dotnet = ["9"]
 git-lfs = "latest"
 go = "latest"
+hunk = "latest"
 jq = "latest"
 node = "latest"
 neovim = "latest"
@@ -10,3 +11,9 @@ python = "latest"
 ripgrep = "latest"
 rtk = "latest"
 uv = "latest"
+
+[tasks.bootstrap]
+run = "git lfs install"
+
+[bootstrap.mise_shell_activate]
+bashrc = "activate"
