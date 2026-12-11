@@ -41,8 +41,11 @@ func Load(path string) (Config, error) {
 	if err := yaml.Unmarshal(data, &raw); err != nil {
 		return Config{}, fmt.Errorf("parsing %s: %w", path, err)
 	}
+	// An empty provider (including a YAML null, which unmarshals to "")
+	// means the default. Bash's yq printed the literal string "null" and
+	// was special-cased; Go's parser does not, so no such check is needed.
 	provider := raw.Provider
-	if provider == "" || provider == "null" {
+	if provider == "" {
 		provider = defaultProvider
 	}
 	if provider != "llamacpp" && provider != "ollama" {

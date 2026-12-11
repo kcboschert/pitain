@@ -52,6 +52,16 @@ func TestProviderNull(t *testing.T) {
 	}
 }
 
+// A quoted "null" is a literal string, not a YAML null. It is not a valid
+// provider and must be rejected, not silently defaulted (the bash yq
+// pipeline printed the string "null", which the old code special-cased).
+func TestProviderQuotedNullRejected(t *testing.T) {
+	_, err := config.Load(writeFile(t, `provider: "null"`))
+	if err == nil {
+		t.Fatal("expected error for quoted 'null' provider")
+	}
+}
+
 func TestInvalidProvider(t *testing.T) {
 	path := writeFile(t, "provider: docker")
 	_, err := config.Load(path)
