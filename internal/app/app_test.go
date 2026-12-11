@@ -162,14 +162,21 @@ func TestUpPassesExtraArgs(t *testing.T) {
 	r := &fakeRunner{}
 	a, _, _ := newApp(r, config.Config{Provider: "llamacpp"})
 	a.Run([]string{"up", "--foo"})
+	// deps and agent compose up both receive the extra args (e.g. --build).
 	assertCall(t, r, 0, fakeCall{
 		method: "Run", name: "podman",
 		args: append(append([]string{}, depsUpArgs[:len(depsUpArgs)-2]...), "up", "-d", "--foo"),
 		env:  depsEnv,
 	})
+	assertCall(t, r, 1, fakeCall{
+		method: "Run", name: "podman",
+		args: []string{"compose", "-p", projName, "-f", agentFile, "up", "-d", "--foo"},
+		env:  agentEnv(),
+	})
+	// exec always opens a shell; extras do not reach it.
 	assertCall(t, r, 2, fakeCall{
 		method: "RunInteractive", name: "podman",
-		args: []string{"exec", "-it", projName, "--foo"},
+		args: []string{"exec", "-it", projName, "/bin/bash"},
 	})
 }
 

@@ -95,16 +95,17 @@ func (a App) cmdUp(extras []string) int {
 	if code := a.runAgent("", append([]string{"up", "-d"}, extras...)); code != 0 {
 		return code
 	}
-	return a.execShell(extras)
+	// up forwards extras to compose only; the shell is always a plain bash.
+	return a.execShell(nil)
 }
 
 func (a App) cmdExec(extras []string) int {
 	return a.execShell(extras)
 }
 
-// execShell opens a terminal in the agent, or runs the given command.
-// Like bash, extras reach exec even when they were also passed to
-// compose up (the "${@:-/bin/bash}" quirk).
+// execShell opens a terminal in the agent, or runs the given command when
+// extras are provided. The exec command forwards its extras here; up passes
+// none (its extras go to compose only), so up always opens a shell.
 func (a App) execShell(extras []string) int {
 	name := Project(a.WorkDir)
 	cmdArgs := append([]string{"exec", "-it", name}, extras...)
