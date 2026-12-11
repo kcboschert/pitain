@@ -1,0 +1,110 @@
+// Package podman wraps the podman CLI: a Runner interface for command
+// dispatch, an os/exec-backed implementation, and compose argument helpers.
+package podman
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+)
+
+// DepsProject is the shared compose project name for the dependency services.
+const DepsProject = "pitain-deps"
+
+// Runner executes external commands. env entries are appended to the
+// process environment. RunInteractive wires the terminal's stdin/stdout/
+// stderr, for "podman exec -it" sessions.
+type Runner interface {
+	Run(env []string, name string, args ...string) error
+	RunInteractive(env []string, name string, args ...string) error
+	Output(env []string, name string, args ...string) (string, error)
+}
+
+// Real runs commands via os/exec. No signal handlers are registered, so
+// Ctrl+C reaches child processes through the foreground process group,
+// same as the bash script.
+type Real struct{}
+
+func (Real) Run(env []string, name string, args ...string) error {
+	cmd := exec.Command(name, args...)
+	cmd.Env = append(os.Environ(), env...)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	return cmd.Run()
+}
+
+func (Real) RunInteractive(env []string, name string, args ...string) error {
+	cmd := exec.Command(name, args...)
+	cmd.Env = append(os.Environ(), env...)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	return cmd.Run()
+}
+
+func (Real) Output(env []string, name string, args ...string) (string, error) {
+	cmd := exec.Command(name, args...)
+	cmd.Env = append(os.Environ(), env...)
+	out, err := cmd.Output()
+	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) && len(exitErr.Stderr) > 0 {
+			return "", fmt.Errorf("%w: %s", err, strings.TrimSpace(string(exitErr.Stderr)))
+		}
+		return "", err
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+// ComposeArgs builds the podman compose arguments: profile, project,
+// files, then the subcommand and its args.
+func ComposeArgs(profile, project string, files []string, sub []string) []string {
+	args := []string{"compose", "--profile", profile, "-p", project}
+	for _, f := range files {
+		args = append(args, "-f", f)
+	}
+	return append(args, sub...)
+}
+
+// WriteOverride writes a compose override file giving the llama.cpp
+// server its args as a literal YAML list, and returns its path. Words
+// are single-quoted with ' doubled (YAML escaping). The caller removes
+// the file when done.
+func WriteOverride(args []string) (string, error) {
+	f, err := os.CreateTemp("", "pitain-*.yaml")
+	if err != nil {
+		return "", err
+	}
+	var buf strings.Builder
+	buf.WriteString("services:\n  llamacpp:\n    command:\n")
+	for _, w := range args {
+		buf.WriteString("      - '" + strings.ReplaceAll(w, "'", "''") + "'\n")
+	}
+	if _, err := f.WriteString(buf.String()); err != nil {
+		f.Close()
+		os.Remove(f.Name())
+		return "", err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(f.Name())
+		return "", err
+	}
+	return f.Name(), nil
+}
+
+// ExitCoder matches errors that carry a process exit code;
+// *exec.ExitError implements it.
+type ExitCoder interface {
+	ExitCode() int
+}
+
+// ExitCode extracts a command's exit code from err, defaulting to 1.
+func ExitCode(err error) int {
+	var coder ExitCoder
+	if errors.As(err, &coder) {
+		return coder.ExitCode()
+	}
+	return 1
+}
