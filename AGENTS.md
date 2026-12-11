@@ -5,18 +5,21 @@
 ## OVERVIEW
 
 Project: **pitain**
-Stack: Podman, Podman Compose, mise, llama.cpp, Ollama, Debian, Bash
+Stack: Podman, Podman Compose, mise, llama.cpp, Ollama, Debian, Go
 
 ## STRUCTURE
 
-* `pitain`: Main CLI script (Bash) — config parsing, provider/LLM backend selection, `podman compose` orchestration.
+* `cmd/pitain/main.go`: CLI entrypoint — thin wiring of config, GPU flavor probe, and dir resolution.
+* `internal/`: CLI packages — `config` (YAML config), `flavor` (llama.cpp image tag detection), `naming` (per-project container names), `podman` (runner + compose helpers), `app` (command dispatch).
+* `pitain` (built binary, git-ignored): the compiled CLI, produced by `make build`.
 * `compose.deps.yaml`: Shared inference services (`llamacpp`, `ollama`), selected via compose profiles.
 * `compose.agent.yaml`: Per-project agent container; joins the external `pitain-deps` network.
 * `Dockerfile`: Agent image (debian:stable-slim + mise; bootstraps the container toolset at build time).
 * `bin/`: In-container helper scripts — `update` (apt upgrade + `mise up`), copied into the image at `/usr/local/bin`.
-* `install.sh`: Installs a `/usr/local/bin/pitain` wrapper that execs the repo's `pitain` script.
+* `Makefile`: `build`, `test`, `install` targets.
+* `install.sh`: Builds the Go binary and installs a `/usr/local/bin/pitain` wrapper that sets `PITAIN_DIR` and execs it.
 * `mise_config.toml`: Container toolset managed by mise (pi, go, node, python, dotnet, neovim, ripgrep, jq, hunk, rtk, uv, git-lfs).
-* `mise.toml`: Host-side tools needed to run the CLI (`yq`).
+* `mise.toml`: Host-side tools needed to build the CLI (`go`).
 * `TODO.md`: Planned work.
 * `.pi/`, `.pi-subagents/`: Pi project config + subagent mission artifacts (untracked runtime data).
 
@@ -43,18 +46,19 @@ Inside the agent container:
 
 ## CODING STANDARDS
 
-* **Language**: Bash (`set -euo pipefail` in `pitain`), YAML (compose files), Dockerfile.
-* **Style**: Simple, functional bash scripts, standard YAML for compose. No linter/formatter configured.
+* **Language**: Go (CLI), YAML (compose files), Dockerfile, Bash (install + in-container helpers).
+* **Style**: TDD — every package under `internal/` has tests; run `go test ./...` (or `make test`). Simple, readable code over clever.
 
 ## WHERE TO LOOK
 
-* **Source**: `./` (`pitain` is the main script; compose files define the containers)
-* **Tests**: N/A (none exist)
+* **Source**: `cmd/pitain/` (entrypoint), `internal/*` (logic); compose files define the containers
+* **Tests**: `go test ./...` (`make test`)
 * **Docs**: `README.md`
 
 ## NOTES
 
-* Host requires Podman and an NVIDIA GPU: both dep services hardcode `gpus: all` / `nvidia.com/gpu=all`. The CLI itself also uses `mise` and `yq` (host tools from `mise.toml`).
+* Host requires Podman and an NVIDIA GPU: both dep services hardcode `gpus: all` / `nvidia.com/gpu=all`. The CLI needs Go only to build; at runtime it needs nothing but Podman (no `mise`/`yq` anymore).
+* Compose file location resolves as: `PITAIN_DIR` env var, else the executable's directory if it holds `compose.deps.yaml`, else an error for compose commands only — `help`, `ps`, `downall`, and `exec` work from any directory.
 * Uses a shared `pitain-deps` compose project for inference backends; the active backend is a compose profile chosen from the config file.
 * `~/.config/pitain.yaml` sets the provider (`provider: llamacpp|ollama`, default `llamacpp`) and optional llama.cpp server args (`llamacpp_args`, word-split into individual server arguments). Missing `llamacpp_args` means the server runs with its default command. `llamacpp_args` is applied via a temp override compose file that writes the args as a literal YAML list (compose providers don't reliably turn interpolated strings into command lists).
 * `LLAMACPP_FLAVOR` automatically selects the best `llama.cpp` image tag (`-cuda13`, `-cuda`, `-vulkan`, `-intel`, `-musa`, or none for CPU) based on host GPU/driver. Override with `LLAMA_BACKEND=cuda|rocm|vulkan|intel|musa|cpu`.

@@ -20,7 +20,7 @@
 ## Quick Start
 
 ```bash
-git clone https://github.com/kcboschert/pitain.git ~/pitain && cd ~/pitain && ./install.sh
+git clone https://github.com/kcboschert/pitain.git ~/pitain && cd ~/pitain && make install
 cd /my/project
 pitain
 ```
@@ -28,16 +28,19 @@ pitain
 ### Prerequisites
 
 - [Podman](https://podman.io/)
+- [Go](https://go.dev/) (to build pitain from source)
 
 ### Installation
 
-To install `pitain`:
+`pitain` is a Go binary built from source. To build it and install it:
 
 ```bash
 git clone https://github.com/kcboschert/pitain.git ~/pitain
 cd ~/pitain
-./install.sh
+make install
 ```
+
+This compiles the binary and writes a `/usr/local/bin/pitain` wrapper that points at the repo (the compose files live there and are found via `PITAIN_DIR`). `./install.sh` does the same thing.
 
 ### Basic Usage
 

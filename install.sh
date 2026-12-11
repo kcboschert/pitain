@@ -1,24 +1,27 @@
 #!/usr/bin/env bash
 set -e
 
+# Resolve the repo from this script's location, not the caller's cwd.
+REPO_DIR="$(cd "$(dirname "$0")" >/dev/null 2>&1 && pwd)"
 DEST_DIR="/usr/local/bin"
 
-while [[ "$#" -gt 0 ]]; do
-  case $1 in
-  *) echo "Unknown option: $1" ;;
-  esac
-  shift
-done
+cd "$REPO_DIR"
+go build -o pitain ./cmd/pitain
 
-sudo -v
+# sudo only when not running as root (containers often lack sudo).
+SUDO=()
+if [ "$(id -u)" -ne 0 ]; then
+  SUDO=(sudo)
+  "${SUDO[@]}" -v
+fi
 
-sudo mkdir -p "$DEST_DIR"
+"${SUDO[@]}" mkdir -p "$DEST_DIR"
 
-BASE_DIR=$(pwd)
-sudo tee "$DEST_DIR/pitain" <<EOF
+"${SUDO[@]}" tee "$DEST_DIR/pitain" <<EOF
 #!/usr/bin/env bash
-exec "$BASE_DIR/pitain" "\$@"
+export PITAIN_DIR="$REPO_DIR"
+exec "$REPO_DIR/pitain" "\$@"
 EOF
-sudo chmod +x "$DEST_DIR/pitain"
+"${SUDO[@]}" chmod +x "$DEST_DIR/pitain"
 
 echo "Installed to $DEST_DIR/pitain"
