@@ -1,7 +1,6 @@
 services:
   llamacpp:
     profiles: ["llamacpp"]
-    command: "--sleep-idle-seconds 600"
     container_name: pitain-llamacpp
     image: ghcr.io/ggml-org/llama.cpp:server${LLAMACPP_FLAVOR}
     gpus: all

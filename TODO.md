@@ -1,3 +1,6 @@
+- [ ] Allow for custom start args, so we can give specific flags like "offload MoE to CPU/RAM"
+- [ ] Investigate if we can get rid of the llama.cpp plugin and just use the native path
+- [ ] Investigate if we can use Strata in docker
 - [X] Config file for option persistence
 - [ ] Use something other than bash for the start script
 - [ ] Method of using a non-CUDA llama.cpp image

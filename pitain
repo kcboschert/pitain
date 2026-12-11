@@ -5,6 +5,21 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 PITAIN_DIR="${PITAIN_DIR:-$SCRIPT_DIR}"
 
+# Write an override compose file giving the llama.cpp server its args as a
+# literal YAML list (compose providers don't reliably turn interpolated
+# strings into command lists)
+write_deps_override() {
+  DEPS_OVERRIDE_FILE=$(mktemp)
+  {
+    echo "services:"
+    echo "  llamacpp:"
+    echo "    command:"
+    for w in "$@"; do
+      printf "      - '%s'\n" "${w//\'/\'\'}"
+    done
+  } > "$DEPS_OVERRIDE_FILE"
+}
+
 # Configuration
 CONFIG_FILE="$HOME/.config/pitain.yaml"
 PITAIN_PROVIDER=""
@@ -24,8 +39,35 @@ fi
 
 export PITAIN_PROVIDER
 
+# llama.cpp server args; empty means the image's default command
+LLAMACPP_ARGS=""
+if [ -f "$CONFIG_FILE" ]; then
+  LLAMACPP_ARGS=$(mise x -- yq '.llamacpp_args // ""' "$CONFIG_FILE" 2>/dev/null | tr -d '"' | xargs)
+fi
+
+if [ "$PITAIN_PROVIDER" == "ollama" ]; then
+  TARGET_DIR="${OLLAMA_MODELS:-/usr/share/ollama/.ollama/models}"
+  if [ ! -d "$TARGET_DIR" ]; then
+    echo "Creating directory: $TARGET_DIR"
+    mkdir -p "$TARGET_DIR"
+  else
+    echo "Directory exists: $TARGET_DIR"
+  fi
+fi
+
 DEPS_COMPOSE="$PITAIN_DIR/compose.deps.yaml"
 AGENT_COMPOSE="$PITAIN_DIR/compose.agent.yaml"
+
+# Compose args for the deps project; an override file with the llama.cpp
+# server args is added when configured
+DEPS_OVERRIDE_FILE=""
+DEPS_COMPOSE_ARGS=(-f "$DEPS_COMPOSE")
+if [ -n "$LLAMACPP_ARGS" ]; then
+  read -r -a LLAMACPP_WORDS <<< "$LLAMACPP_ARGS"
+  write_deps_override "${LLAMACPP_WORDS[@]}"
+  DEPS_COMPOSE_ARGS+=(-f "$DEPS_OVERRIDE_FILE")
+fi
+trap 'rm -f "${DEPS_OVERRIDE_FILE:-}"' EXIT
 
 DEPS_PROJECT="pitain-deps"
 
@@ -120,7 +162,7 @@ shift || true
 case "$cmd" in
 up)
   echo "Starting shared dependencies (project: $DEPS_PROJECT)..."
-  podman compose --profile "$PITAIN_PROVIDER" -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" up -d "$@"
+  podman compose --profile "$PITAIN_PROVIDER" -p "$DEPS_PROJECT" "${DEPS_COMPOSE_ARGS[@]}" up -d "$@"
 
   echo "Starting agent for: $WORKDIR"
   echo "  project:   $AGENT_PROJECT"
@@ -155,15 +197,15 @@ downall)
   ;;
 
 deps)
-  podman compose --profile "$PITAIN_PROVIDER" -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" up -d "$@"
+  podman compose --profile "$PITAIN_PROVIDER" -p "$DEPS_PROJECT" "${DEPS_COMPOSE_ARGS[@]}" up -d "$@"
   ;;
 
 logs)
-  podman compose --profile "$PITAIN_PROVIDER" -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" logs -f "$@"
+  podman compose --profile "$PITAIN_PROVIDER" -p "$DEPS_PROJECT" "${DEPS_COMPOSE_ARGS[@]}" logs -f "$@"
   ;;
 
 downdeps)
-  podman compose --profile "$PITAIN_PROVIDER" -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" down "$@"
+  podman compose --profile "$PITAIN_PROVIDER" -p "$DEPS_PROJECT" "${DEPS_COMPOSE_ARGS[@]}" down "$@"
   ;;
 
 ps)
@@ -171,7 +213,7 @@ ps)
   ;;
 
 update)
-  podman compose --profile "$PITAIN_PROVIDER" -p "$DEPS_PROJECT" -f "$DEPS_COMPOSE" pull
+  podman compose --profile "$PITAIN_PROVIDER" -p "$DEPS_PROJECT" "${DEPS_COMPOSE_ARGS[@]}" pull
   PITAIN_CONTAINER_NAME="$AGENT_CONTAINER" \
     podman compose --profile "$PITAIN_PROVIDER" -p "$AGENT_PROJECT" -f "$AGENT_COMPOSE" build --pull --no-cache
   ;;

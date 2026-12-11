@@ -67,3 +67,15 @@ pitain exec ls -la
 # see the full list of commands
 pitain help
 ```
+
+### Configuration
+
+`pitain` reads `~/.config/pitain.yaml` (optional):
+
+```yaml
+# which shared inference provider to run (llamacpp or ollama)
+provider: llamacpp
+# args passed to the llama.cpp server (optional; empty = server's default command)
+# word-split into individual server arguments
+llamacpp_args: "--gpu-layers 99 --flash-attn on --threads 18"
+```
