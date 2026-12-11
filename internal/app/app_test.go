@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -53,6 +54,9 @@ type fakeRunner struct {
 	calls    []fakeCall
 	outputs  map[string]string
 	failErrs map[string]error
+	// onCall, when set, runs before each command is recorded. Tests use it
+	// to observe side effects (e.g. temp files) at call time.
+	onCall func()
 }
 
 func callKey(method, name string, args []string) string {
@@ -60,6 +64,9 @@ func callKey(method, name string, args []string) string {
 }
 
 func (f *fakeRunner) record(method string, env []string, name string, args []string) error {
+	if f.onCall != nil {
+		f.onCall()
+	}
 	f.calls = append(f.calls, fakeCall{method: method, env: env, name: name, args: args})
 	if err, ok := f.failErrs[callKey(method, name, args)]; ok {
 		return err
@@ -354,6 +361,46 @@ func TestOverrideAddedToDeps(t *testing.T) {
 	}
 	if _, err := os.Stat(args[8]); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("override file should be removed after Run: %v", err)
+	}
+}
+
+// The llama.cpp args override file is only needed by deps commands. A
+// non-deps command like ps must not create one, even when args are set.
+// The deps case doubles as a check that the observer can see the file.
+func TestOverrideWrittenOnlyForDepsCommands(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	observe := func() bool {
+		m, err := filepath.Glob(filepath.Join(tmp, "pitain-*.yaml"))
+		return err == nil && len(m) > 0
+	}
+
+	sawPs := false
+	rPs := &fakeRunner{onCall: func() {
+		if observe() {
+			sawPs = true
+		}
+	}}
+	aPs, _, _ := newApp(rPs, config.Config{Provider: "llamacpp", LlamacppArgs: []string{"-m", "x"}})
+	if code := aPs.Run([]string{"ps"}); code != 0 {
+		t.Fatalf("ps exit = %d", code)
+	}
+	if sawPs {
+		t.Fatal("ps created an override file")
+	}
+
+	sawDeps := false
+	rDeps := &fakeRunner{onCall: func() {
+		if observe() {
+			sawDeps = true
+		}
+	}}
+	aDeps, _, _ := newApp(rDeps, config.Config{Provider: "llamacpp", LlamacppArgs: []string{"-m", "x"}})
+	if code := aDeps.Run([]string{"deps"}); code != 0 {
+		t.Fatalf("deps exit = %d", code)
+	}
+	if !sawDeps {
+		t.Fatal("deps did not create an override file")
 	}
 }
 

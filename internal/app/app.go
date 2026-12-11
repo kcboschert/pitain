@@ -51,24 +51,12 @@ func (a App) Run(args []string) int {
 		extras = args[1:]
 	}
 
-	// The override file is written up front, like the bash script, even
-	// for commands that don't use it.
-	var overrideFile string
-	if len(a.Cfg.LlamacppArgs) > 0 {
-		path, err := podman.WriteOverride(a.Cfg.LlamacppArgs)
-		if err != nil {
-			return a.fail(err)
-		}
-		overrideFile = path
-		defer os.Remove(overrideFile)
-	}
-
 	switch cmd {
 	case "-h", "--help", "help":
 		fmt.Fprint(a.Out, usageText)
 		return 0
 	case "up":
-		return a.cmdUp(extras, overrideFile)
+		return a.cmdUp(extras)
 	case "exec":
 		return a.cmdExec(extras)
 	case "down":
@@ -76,15 +64,15 @@ func (a App) Run(args []string) int {
 	case "downall":
 		return a.cmdDownall()
 	case "deps":
-		return a.cmdDeps([]string{"up", "-d"}, extras, overrideFile)
+		return a.cmdDeps([]string{"up", "-d"}, extras)
 	case "logs":
-		return a.cmdDeps([]string{"logs", "-f"}, extras, overrideFile)
+		return a.cmdDeps([]string{"logs", "-f"}, extras)
 	case "downdeps":
-		return a.cmdDeps([]string{"down"}, extras, overrideFile)
+		return a.cmdDeps([]string{"down"}, extras)
 	case "ps":
 		return a.cmdPs()
 	case "update":
-		return a.cmdUpdate(overrideFile)
+		return a.cmdUpdate()
 	default:
 		fmt.Fprintf(a.Err, "Unknown command: %s\n", cmd)
 		fmt.Fprint(a.Err, usageText)
@@ -92,12 +80,12 @@ func (a App) Run(args []string) int {
 	}
 }
 
-func (a App) cmdUp(extras []string, overrideFile string) int {
+func (a App) cmdUp(extras []string) int {
 	if a.PitainDirErr != nil {
 		return a.fail(a.PitainDirErr)
 	}
 	fmt.Fprintf(a.Out, "Starting shared dependencies (project: %s)...\n", podman.DepsProject)
-	if code := a.runDeps(a.Cfg.Provider, append([]string{"up", "-d"}, extras...), overrideFile); code != 0 {
+	if code := a.runDeps(a.Cfg.Provider, append([]string{"up", "-d"}, extras...)); code != 0 {
 		return code
 	}
 	name := Project(a.WorkDir)
@@ -159,11 +147,11 @@ func (a App) cmdDownall() int {
 	return 0
 }
 
-func (a App) cmdDeps(sub []string, extras []string, overrideFile string) int {
+func (a App) cmdDeps(sub []string, extras []string) int {
 	if a.PitainDirErr != nil {
 		return a.fail(a.PitainDirErr)
 	}
-	return a.runDeps(a.Cfg.Provider, append(append([]string{}, sub...), extras...), overrideFile)
+	return a.runDeps(a.Cfg.Provider, append(append([]string{}, sub...), extras...))
 }
 
 func (a App) cmdPs() int {
@@ -175,21 +163,28 @@ func (a App) cmdPs() int {
 	return 0
 }
 
-func (a App) cmdUpdate(overrideFile string) int {
+func (a App) cmdUpdate() int {
 	if a.PitainDirErr != nil {
 		return a.fail(a.PitainDirErr)
 	}
-	if code := a.runDeps(a.Cfg.Provider, []string{"pull"}, overrideFile); code != 0 {
+	if code := a.runDeps(a.Cfg.Provider, []string{"pull"}); code != 0 {
 		return code
 	}
 	// update is the only agent invocation that passes --profile (bash).
 	return a.runAgent(a.Cfg.Provider, []string{"build", "--pull", "--no-cache"})
 }
 
-func (a App) runDeps(profile string, sub []string, overrideFile string) int {
+func (a App) runDeps(profile string, sub []string) int {
 	files := []string{filepath.Join(a.PitainDir, "compose.deps.yaml")}
-	if overrideFile != "" {
-		files = append(files, overrideFile)
+	// The llama.cpp args override is only needed by deps; write it here so
+	// commands that don't run deps (ps, exec, ...) never create a temp file.
+	if len(a.Cfg.LlamacppArgs) > 0 {
+		path, err := podman.WriteOverride(a.Cfg.LlamacppArgs)
+		if err != nil {
+			return a.fail(err)
+		}
+		defer os.Remove(path)
+		files = append(files, path)
 	}
 	args := podman.ComposeArgs(profile, podman.DepsProject, files, sub)
 	if err := a.Runner.Run([]string{"LLAMACPP_FLAVOR=" + a.Flavor}, "podman", args...); err != nil {
