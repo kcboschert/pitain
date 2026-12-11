@@ -36,13 +36,8 @@ func TestEnsureOllamaDirExists(t *testing.T) {
 }
 
 func TestResolvePitainDirEnv(t *testing.T) {
-	getenv := func(key string) string {
-		if key == "PITAIN_DIR" {
-			return "/custom/repo"
-		}
-		return ""
-	}
-	got, err := app.ResolvePitainDir(getenv, "/exe/dir")
+	t.Setenv("PITAIN_DIR", "/custom/repo")
+	got, err := app.ResolvePitainDir("/exe/dir")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -52,11 +47,12 @@ func TestResolvePitainDirEnv(t *testing.T) {
 }
 
 func TestResolvePitainDirExeDir(t *testing.T) {
+	t.Setenv("PITAIN_DIR", "")
 	exeDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(exeDir, "compose.deps.yaml"), []byte("services: {}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	got, err := app.ResolvePitainDir(func(string) string { return "" }, exeDir)
+	got, err := app.ResolvePitainDir(exeDir)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -66,7 +62,8 @@ func TestResolvePitainDirExeDir(t *testing.T) {
 }
 
 func TestResolvePitainDirNotFound(t *testing.T) {
-	_, err := app.ResolvePitainDir(func(string) string { return "" }, t.TempDir())
+	t.Setenv("PITAIN_DIR", "")
+	_, err := app.ResolvePitainDir(t.TempDir())
 	if err == nil {
 		t.Fatal("expected error")
 	}

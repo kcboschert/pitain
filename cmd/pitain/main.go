@@ -47,7 +47,7 @@ func main() {
 	}
 	// Resolution failure is not fatal here: only compose commands fail
 	// with it, so help/ps/downall/exec keep working from any directory.
-	pitainDir, dirErr := app.ResolvePitainDir(os.Getenv, exeDir)
+	pitainDir, dirErr := app.ResolvePitainDir(exeDir)
 
 	if cfg.Provider == "ollama" {
 		models := os.Getenv("OLLAMA_MODELS")
