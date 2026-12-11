@@ -18,6 +18,14 @@ func TestComposeArgs(t *testing.T) {
 	}
 }
 
+func TestComposeArgsEmptyProfileOmitsFlag(t *testing.T) {
+	got := podman.ComposeArgs("", "proj", []string{"f.yaml"}, []string{"up", "-d"})
+	want := []string{"compose", "-p", "proj", "-f", "f.yaml", "up", "-d"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
 func TestWriteOverride(t *testing.T) {
 	path, err := podman.WriteOverride([]string{"-m", "it's", "--port", "8081"})
 	if err != nil {

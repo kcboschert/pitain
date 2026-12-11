@@ -1,0 +1,397 @@
+package app_test
+
+import (
+	"bytes"
+	"errors"
+	"io/fs"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/kcboschert/pitain/internal/app"
+	"github.com/kcboschert/pitain/internal/config"
+)
+
+const (
+	workDir   = "/srv/app"
+	projName  = "pitain-app-dae668e4" // naming.Project("/srv/app")
+	dirName   = "app"
+	pitainDir = "/repo"
+	depsFile  = pitainDir + "/compose.deps.yaml"
+	agentFile = pitainDir + "/compose.agent.yaml"
+	psKey     = "Output podman ps -q --filter name=pitain"
+)
+
+var (
+	depsUpArgs = []string{"compose", "--profile", "llamacpp", "-p", "pitain-deps", "-f", depsFile, "up", "-d"}
+	depsEnv    = []string{"LLAMACPP_FLAVOR=-cuda"}
+)
+
+func agentEnv() []string {
+	return []string{
+		"PITAIN_PROVIDER=llamacpp",
+		"PITAIN_WORKDIR=" + workDir,
+		"PITAIN_CONTAINER_NAME=" + projName,
+		"PITAIN_DIR_NAME=" + dirName,
+	}
+}
+
+type fakeCall struct {
+	method string
+	env    []string
+	name   string
+	args   []string
+}
+
+type codedError struct{ code int }
+
+func (e codedError) Error() string { return "coded failure" }
+func (e codedError) ExitCode() int { return e.code }
+
+type fakeRunner struct {
+	calls    []fakeCall
+	outputs  map[string]string
+	failErrs map[string]error
+}
+
+func callKey(method, name string, args []string) string {
+	return method + " " + name + " " + strings.Join(args, " ")
+}
+
+func (f *fakeRunner) record(method string, env []string, name string, args []string) error {
+	f.calls = append(f.calls, fakeCall{method: method, env: env, name: name, args: args})
+	if err, ok := f.failErrs[callKey(method, name, args)]; ok {
+		return err
+	}
+	return nil
+}
+
+func (f *fakeRunner) Run(env []string, name string, args ...string) error {
+	return f.record("Run", env, name, args)
+}
+
+func (f *fakeRunner) RunInteractive(env []string, name string, args ...string) error {
+	return f.record("RunInteractive", env, name, args)
+}
+
+func (f *fakeRunner) Output(env []string, name string, args ...string) (string, error) {
+	if err := f.record("Output", env, name, args); err != nil {
+		return "", err
+	}
+	return f.outputs[callKey("Output", name, args)], nil
+}
+
+func newApp(r *fakeRunner, cfg config.Config) (app.App, *bytes.Buffer, *bytes.Buffer) {
+	out := &bytes.Buffer{}
+	errBuf := &bytes.Buffer{}
+	a := app.App{
+		Runner:    r,
+		Cfg:       cfg,
+		PitainDir: pitainDir,
+		WorkDir:   workDir,
+		Flavor:    "-cuda",
+		Out:       out,
+		Err:       errBuf,
+	}
+	return a, out, errBuf
+}
+
+func assertCall(t *testing.T, f *fakeRunner, i int, want fakeCall) {
+	t.Helper()
+	if i >= len(f.calls) {
+		t.Fatalf("call %d missing; got %d calls: %+v", i, len(f.calls), f.calls)
+	}
+	got := f.calls[i]
+	if got.method != want.method || got.name != want.name ||
+		!reflect.DeepEqual(got.args, want.args) || !reflect.DeepEqual(got.env, want.env) {
+		t.Fatalf("call %d = %+v, want %+v", i, got, want)
+	}
+}
+
+func TestUp(t *testing.T) {
+	r := &fakeRunner{}
+	a, out, errBuf := newApp(r, config.Config{Provider: "llamacpp"})
+	if code := a.Run(nil); code != 0 {
+		t.Fatalf("exit = %d", code)
+	}
+	assertCall(t, r, 0, fakeCall{method: "Run", name: "podman", args: depsUpArgs, env: depsEnv})
+	assertCall(t, r, 1, fakeCall{
+		method: "Run", name: "podman",
+		args: []string{"compose", "-p", projName, "-f", agentFile, "up", "-d"},
+		env:  agentEnv(),
+	})
+	assertCall(t, r, 2, fakeCall{
+		method: "RunInteractive", name: "podman",
+		args: []string{"exec", "-it", projName, "/bin/bash"},
+	})
+	wantOut := "Starting shared dependencies (project: pitain-deps)...\n" +
+		"Starting agent for: " + workDir + "\n" +
+		"  project:   " + projName + "\n" +
+		"  container: " + projName + "\n"
+	if out.String() != wantOut {
+		t.Fatalf("out = %q, want %q", out.String(), wantOut)
+	}
+	if errBuf.Len() != 0 {
+		t.Fatalf("unexpected stderr: %q", errBuf.String())
+	}
+}
+
+func TestUpDepsFailureShortCircuits(t *testing.T) {
+	r := &fakeRunner{failErrs: map[string]error{callKey("Run", "podman", depsUpArgs): errors.New("boom")}}
+	a, _, errBuf := newApp(r, config.Config{Provider: "llamacpp"})
+	if code := a.Run(nil); code != 1 {
+		t.Fatalf("exit = %d, want 1", code)
+	}
+	if !strings.Contains(errBuf.String(), "boom") {
+		t.Fatalf("err = %q", errBuf.String())
+	}
+	if len(r.calls) != 1 {
+		t.Fatalf("got %d calls, want 1 (short-circuit)", len(r.calls))
+	}
+}
+
+func TestUpPassesExtraArgs(t *testing.T) {
+	r := &fakeRunner{}
+	a, _, _ := newApp(r, config.Config{Provider: "llamacpp"})
+	a.Run([]string{"up", "--foo"})
+	assertCall(t, r, 0, fakeCall{
+		method: "Run", name: "podman",
+		args: append(append([]string{}, depsUpArgs[:len(depsUpArgs)-2]...), "up", "-d", "--foo"),
+		env:  depsEnv,
+	})
+	assertCall(t, r, 2, fakeCall{
+		method: "RunInteractive", name: "podman",
+		args: []string{"exec", "-it", projName, "--foo"},
+	})
+}
+
+func TestDefaultCommandIsUp(t *testing.T) {
+	r := &fakeRunner{}
+	a, _, _ := newApp(r, config.Config{Provider: "llamacpp"})
+	if code := a.Run(nil); code != 0 {
+		t.Fatalf("exit = %d", code)
+	}
+	assertCall(t, r, 0, fakeCall{method: "Run", name: "podman", args: depsUpArgs, env: depsEnv})
+	if len(r.calls) != 3 {
+		t.Fatalf("got %d calls, want 3", len(r.calls))
+	}
+}
+
+func TestExec(t *testing.T) {
+	r := &fakeRunner{}
+	a, _, _ := newApp(r, config.Config{Provider: "llamacpp"})
+	a.Run([]string{"exec"})
+	assertCall(t, r, 0, fakeCall{
+		method: "RunInteractive", name: "podman",
+		args: []string{"exec", "-it", projName, "/bin/bash"},
+	})
+	if len(r.calls) != 1 {
+		t.Fatalf("got %d calls, want 1", len(r.calls))
+	}
+
+	r2 := &fakeRunner{}
+	a2, _, _ := newApp(r2, config.Config{Provider: "llamacpp"})
+	a2.Run([]string{"exec", "ls", "-la"})
+	assertCall(t, r2, 0, fakeCall{
+		method: "RunInteractive", name: "podman",
+		args: []string{"exec", "-it", projName, "ls", "-la"},
+	})
+}
+
+func TestDown(t *testing.T) {
+	r := &fakeRunner{}
+	a, out, _ := newApp(r, config.Config{Provider: "llamacpp"})
+	if code := a.Run([]string{"down", "-v"}); code != 0 {
+		t.Fatalf("exit = %d", code)
+	}
+	if want := "Stopping agent for: " + workDir + "\n"; out.String() != want {
+		t.Fatalf("out = %q, want %q", out.String(), want)
+	}
+	assertCall(t, r, 0, fakeCall{
+		method: "Run", name: "podman",
+		args: []string{"compose", "-p", projName, "-f", agentFile, "down", "-v"},
+		env:  agentEnv(),
+	})
+}
+
+func TestDownallEmpty(t *testing.T) {
+	r := &fakeRunner{outputs: map[string]string{psKey: ""}}
+	a, out, _ := newApp(r, config.Config{Provider: "llamacpp"})
+	if code := a.Run([]string{"downall"}); code != 0 {
+		t.Fatalf("exit = %d", code)
+	}
+	want := "Stopping all pi-tainers...\nNo pi-tainers found.\n"
+	if out.String() != want {
+		t.Fatalf("out = %q, want %q", out.String(), want)
+	}
+	for _, c := range r.calls {
+		if c.method == "Run" {
+			t.Fatalf("unexpected stop call: %+v", c)
+		}
+	}
+}
+
+func TestDownallStopsAllPitainContainers(t *testing.T) {
+	r := &fakeRunner{outputs: map[string]string{psKey: "pitain-llamacpp\npitain-agent\n"}}
+	a, _, _ := newApp(r, config.Config{Provider: "llamacpp"})
+	if code := a.Run([]string{"downall"}); code != 0 {
+		t.Fatalf("exit = %d", code)
+	}
+	assertCall(t, r, 0, fakeCall{method: "Output", name: "podman", args: []string{"ps", "-q", "--filter", "name=pitain"}})
+	assertCall(t, r, 1, fakeCall{method: "Run", name: "podman", args: []string{"stop", "pitain-llamacpp"}})
+	assertCall(t, r, 2, fakeCall{method: "Run", name: "podman", args: []string{"stop", "pitain-agent"}})
+}
+
+func TestDepsLogsDowndeps(t *testing.T) {
+	tests := []struct {
+		cmd   string
+		extra []string
+		sub   []string
+	}{
+		{"deps", nil, []string{"up", "-d"}},
+		{"logs", []string{"--tail", "5"}, []string{"logs", "-f", "--tail", "5"}},
+		{"downdeps", nil, []string{"down"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.cmd, func(t *testing.T) {
+			r := &fakeRunner{}
+			a, _, _ := newApp(r, config.Config{Provider: "llamacpp"})
+			if code := a.Run(append([]string{tt.cmd}, tt.extra...)); code != 0 {
+				t.Fatalf("exit = %d", code)
+			}
+			wantArgs := append([]string{"compose", "--profile", "llamacpp", "-p", "pitain-deps", "-f", depsFile}, tt.sub...)
+			assertCall(t, r, 0, fakeCall{
+				method: "Run", name: "podman",
+				args: wantArgs,
+				env:  depsEnv,
+			})
+			if len(r.calls) != 1 {
+				t.Fatalf("got %d calls, want 1", len(r.calls))
+			}
+		})
+	}
+}
+
+func TestPs(t *testing.T) {
+	r := &fakeRunner{}
+	a, _, _ := newApp(r, config.Config{Provider: "llamacpp"})
+	if code := a.Run([]string{"ps", "extra"}); code != 0 {
+		t.Fatalf("exit = %d", code)
+	}
+	format := `table {{.Names}}\t{{.Status}}\t{{.Ports}}\t{{.Image}}`
+	assertCall(t, r, 0, fakeCall{
+		method: "Run", name: "podman",
+		args: []string{"ps", "--filter", "name=pitain", "--format", format},
+	})
+	if !strings.Contains(format, `\t`) {
+		t.Fatal("format should contain literal backslash-t")
+	}
+}
+
+func TestUpdate(t *testing.T) {
+	r := &fakeRunner{}
+	a, _, _ := newApp(r, config.Config{Provider: "llamacpp"})
+	if code := a.Run([]string{"update"}); code != 0 {
+		t.Fatalf("exit = %d", code)
+	}
+	assertCall(t, r, 0, fakeCall{
+		method: "Run", name: "podman",
+		args: []string{"compose", "--profile", "llamacpp", "-p", "pitain-deps", "-f", depsFile, "pull"},
+		env:  depsEnv,
+	})
+	assertCall(t, r, 1, fakeCall{
+		method: "Run", name: "podman",
+		args: []string{"compose", "--profile", "llamacpp", "-p", projName, "-f", agentFile, "build", "--pull", "--no-cache"},
+		env:  agentEnv(),
+	})
+}
+
+func TestHelp(t *testing.T) {
+	for _, cmd := range []string{"help", "-h", "--help"} {
+		t.Run(cmd, func(t *testing.T) {
+			r := &fakeRunner{}
+			a, out, _ := newApp(r, config.Config{Provider: "llamacpp"})
+			if code := a.Run([]string{cmd}); code != 0 {
+				t.Fatalf("exit = %d", code)
+			}
+			if !strings.Contains(out.String(), "Usage: pitain [COMMAND]") ||
+				!strings.Contains(out.String(), "update    Pull & rebuild pitain images") {
+				t.Fatalf("out = %q", out.String())
+			}
+			if len(r.calls) != 0 {
+				t.Fatalf("got %d runner calls, want 0", len(r.calls))
+			}
+		})
+	}
+}
+
+func TestUnknownCommand(t *testing.T) {
+	r := &fakeRunner{}
+	a, out, errBuf := newApp(r, config.Config{Provider: "llamacpp"})
+	if code := a.Run([]string{"bogus"}); code != 1 {
+		t.Fatalf("exit = %d, want 1", code)
+	}
+	if !strings.Contains(errBuf.String(), "Unknown command: bogus") ||
+		!strings.Contains(errBuf.String(), "Usage: pitain [COMMAND]") {
+		t.Fatalf("err = %q", errBuf.String())
+	}
+	if out.Len() != 0 {
+		t.Fatalf("usage should go to stderr, got stdout %q", out.String())
+	}
+}
+
+func TestOverrideAddedToDeps(t *testing.T) {
+	r := &fakeRunner{}
+	a, _, _ := newApp(r, config.Config{Provider: "llamacpp", LlamacppArgs: []string{"-m", "it's"}})
+	if code := a.Run([]string{"deps"}); code != 0 {
+		t.Fatalf("exit = %d", code)
+	}
+	args := r.calls[0].args
+	// compose --profile llamacpp -p pitain-deps -f depsFile -f override up -d
+	if len(args) != 11 || args[7] != "-f" || args[8] == "" {
+		t.Fatalf("args = %q, want override -f after deps file", args)
+	}
+	if _, err := os.Stat(args[8]); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("override file should be removed after Run: %v", err)
+	}
+}
+
+func TestCommandErrorExitCode(t *testing.T) {
+	r := &fakeRunner{failErrs: map[string]error{
+		callKey("Run", "podman", depsUpArgs): codedError{42},
+	}}
+	a, _, errBuf := newApp(r, config.Config{Provider: "llamacpp"})
+	if code := a.Run(nil); code != 42 {
+		t.Fatalf("exit = %d, want 42", code)
+	}
+	if !strings.Contains(errBuf.String(), "coded failure") {
+		t.Fatalf("err = %q", errBuf.String())
+	}
+}
+
+func TestComposeRequiresPitainDir(t *testing.T) {
+	dirErr := errors.New("set PITAIN_DIR")
+
+	r := &fakeRunner{}
+	a, _, errBuf := newApp(r, config.Config{Provider: "llamacpp"})
+	a.PitainDirErr = dirErr
+	if code := a.Run([]string{"up"}); code != 1 {
+		t.Fatalf("up exit = %d, want 1", code)
+	}
+	if !strings.Contains(errBuf.String(), "set PITAIN_DIR") {
+		t.Fatalf("err = %q", errBuf.String())
+	}
+	if len(r.calls) != 0 {
+		t.Fatalf("got %d runner calls, want 0", len(r.calls))
+	}
+
+	for _, cmd := range []string{"help", "ps", "downall", "exec"} {
+		r2 := &fakeRunner{outputs: map[string]string{psKey: ""}}
+		a2, _, _ := newApp(r2, config.Config{Provider: "llamacpp"})
+		a2.PitainDirErr = dirErr
+		if code := a2.Run([]string{cmd}); code != 0 {
+			t.Fatalf("%s exit = %d, want 0", cmd, code)
+		}
+	}
+}

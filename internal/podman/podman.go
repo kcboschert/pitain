@@ -59,9 +59,14 @@ func (Real) Output(env []string, name string, args ...string) (string, error) {
 }
 
 // ComposeArgs builds the podman compose arguments: profile, project,
-// files, then the subcommand and its args.
+// files, then the subcommand and its args. An empty profile omits the
+// --profile flag (the agent project has no profiles; bash omitted it too).
 func ComposeArgs(profile, project string, files []string, sub []string) []string {
-	args := []string{"compose", "--profile", profile, "-p", project}
+	args := []string{"compose"}
+	if profile != "" {
+		args = append(args, "--profile", profile)
+	}
+	args = append(args, "-p", project)
 	for _, f := range files {
 		args = append(args, "-f", f)
 	}
