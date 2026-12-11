@@ -1,6 +1,4 @@
-// Package naming derives stable podman project and container names for
-// pitain agent containers.
-package naming
+package app
 
 import (
 	"crypto/sha256"

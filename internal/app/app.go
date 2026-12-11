@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/kcboschert/pitain/internal/config"
-	"github.com/kcboschert/pitain/internal/naming"
 	"github.com/kcboschert/pitain/internal/podman"
 )
 
@@ -101,7 +100,7 @@ func (a App) cmdUp(extras []string, overrideFile string) int {
 	if code := a.runDeps(a.Cfg.Provider, append([]string{"up", "-d"}, extras...), overrideFile); code != 0 {
 		return code
 	}
-	name := naming.Project(a.WorkDir)
+	name := Project(a.WorkDir)
 	fmt.Fprintf(a.Out, "Starting agent for: %s\n", a.WorkDir)
 	fmt.Fprintf(a.Out, "  project:   %s\n", name)
 	fmt.Fprintf(a.Out, "  container: %s\n", name)
@@ -119,7 +118,7 @@ func (a App) cmdExec(extras []string) int {
 // Like bash, extras reach exec even when they were also passed to
 // compose up (the "${@:-/bin/bash}" quirk).
 func (a App) execShell(extras []string) int {
-	name := naming.Project(a.WorkDir)
+	name := Project(a.WorkDir)
 	cmdArgs := append([]string{"exec", "-it", name}, extras...)
 	if len(extras) == 0 {
 		cmdArgs = append(cmdArgs, "/bin/bash")
@@ -200,7 +199,7 @@ func (a App) runDeps(profile string, sub []string, overrideFile string) int {
 }
 
 func (a App) runAgent(profile string, sub []string) int {
-	name := naming.Project(a.WorkDir)
+	name := Project(a.WorkDir)
 	files := []string{filepath.Join(a.PitainDir, "compose.agent.yaml")}
 	args := podman.ComposeArgs(profile, name, files, sub)
 	if err := a.Runner.Run(a.agentEnv(), "podman", args...); err != nil {
@@ -215,7 +214,7 @@ func (a App) agentEnv() []string {
 	return []string{
 		"PITAIN_PROVIDER=" + a.Cfg.Provider,
 		"PITAIN_WORKDIR=" + a.WorkDir,
-		"PITAIN_CONTAINER_NAME=" + naming.Project(a.WorkDir),
+		"PITAIN_CONTAINER_NAME=" + Project(a.WorkDir),
 		"PITAIN_DIR_NAME=" + strings.ToLower(filepath.Base(a.WorkDir)),
 	}
 }

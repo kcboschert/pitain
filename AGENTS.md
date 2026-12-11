@@ -10,7 +10,7 @@ Stack: Podman, Podman Compose, mise, llama.cpp, Ollama, Debian, Go
 ## STRUCTURE
 
 * `cmd/pitain/main.go`: CLI entrypoint — thin wiring of config, GPU flavor probe, and dir resolution.
-* `internal/`: CLI packages — `config` (YAML config), `flavor` (llama.cpp image tag detection), `naming` (per-project container names), `podman` (runner + compose helpers), `app` (command dispatch).
+* `internal/`: CLI packages — `config` (YAML config), `flavor` (llama.cpp image tag detection), `podman` (runner + compose helpers), `app` (command dispatch + per-project container naming).
 * `pitain` (built binary, git-ignored): the compiled CLI, produced by `make build`.
 * `compose.deps.yaml`: Shared inference services (`llamacpp`, `ollama`), selected via compose profiles.
 * `compose.agent.yaml`: Per-project agent container; joins the external `pitain-deps` network.
