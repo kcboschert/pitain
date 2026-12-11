@@ -78,7 +78,11 @@ pitain help
 ```yaml
 # which shared inference provider to run (llamacpp or ollama)
 provider: llamacpp
-# args passed to the llama.cpp server (optional; empty = server's default command)
-# word-split into individual server arguments
-llamacpp_args: "--gpu-layers 99 --flash-attn on --threads 18"
+# INI presets file for the llama.cpp server (optional). Empty = the image's
+# default command (no arguments). When set, pitain mounts it into the
+# container and starts llama-server in router mode via --models-preset.
+# Accepts an absolute path or one starting with ~.
+llamacpp_presets_file: ~/presets.ini
 ```
+
+With a presets file, llama-server runs in **router mode**: each `[section]` in the INI file defines a model and its parameters, and requests are routed by the `"model"` field. Set your pi config's model to one of the preset section names. See the [llama.cpp preset docs](https://github.com/ggml-org/llama.cpp/blob/master/docs/preset.md) for the file format.

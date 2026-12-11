@@ -3,7 +3,6 @@ package config_test
 import (
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -27,8 +26,8 @@ func TestMissingFile(t *testing.T) {
 	if cfg.Provider != "llamacpp" {
 		t.Fatalf("provider = %q, want llamacpp", cfg.Provider)
 	}
-	if len(cfg.LlamacppArgs) != 0 {
-		t.Fatalf("args = %v, want none", cfg.LlamacppArgs)
+	if cfg.LlamacppPresetsFile != "" {
+		t.Fatalf("presets file = %q, want empty", cfg.LlamacppPresetsFile)
 	}
 }
 
@@ -81,24 +80,32 @@ func TestMalformedYAML(t *testing.T) {
 	}
 }
 
-func TestArgsString(t *testing.T) {
-	cfg, err := config.Load(writeFile(t, `llamacpp_args: "--hf x --port 8081"`))
+func TestPresetsFile(t *testing.T) {
+	cfg, err := config.Load(writeFile(t, "llamacpp_presets_file: /home/testuser/presets.ini"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := []string{"--hf", "x", "--port", "8081"}
-	if !reflect.DeepEqual(cfg.LlamacppArgs, want) {
-		t.Fatalf("args = %v, want %v", cfg.LlamacppArgs, want)
+	if cfg.LlamacppPresetsFile != "/home/testuser/presets.ini" {
+		t.Fatalf("presets file = %q, want /home/testuser/presets.ini", cfg.LlamacppPresetsFile)
 	}
 }
 
-func TestArgsList(t *testing.T) {
-	cfg, err := config.Load(writeFile(t, `llamacpp_args: ["-m", "/models/x.gguf"]`))
+func TestPresetsFileUnset(t *testing.T) {
+	cfg, err := config.Load(writeFile(t, "provider: llamacpp"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := []string{"-m", "/models/x.gguf"}
-	if !reflect.DeepEqual(cfg.LlamacppArgs, want) {
-		t.Fatalf("args = %v, want %v", cfg.LlamacppArgs, want)
+	if cfg.LlamacppPresetsFile != "" {
+		t.Fatalf("presets file = %q, want empty", cfg.LlamacppPresetsFile)
+	}
+}
+
+func TestPresetsFileNull(t *testing.T) {
+	cfg, err := config.Load(writeFile(t, "llamacpp_presets_file: null"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.LlamacppPresetsFile != "" {
+		t.Fatalf("presets file = %q, want empty", cfg.LlamacppPresetsFile)
 	}
 }

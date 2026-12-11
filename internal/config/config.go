@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -14,16 +13,16 @@ import (
 type Config struct {
 	// Provider is "llamacpp" or "ollama".
 	Provider string
-	// LlamacppArgs are the llama.cpp server args as words; empty means
-	// the image's default command.
-	LlamacppArgs []string
+	// LlamacppPresetsFile is a host path to an INI presets file for the
+	// llama.cpp router server; empty means the image's default command.
+	LlamacppPresetsFile string
 }
 
 const defaultProvider = "llamacpp"
 
 type rawConfig struct {
-	Provider     string `yaml:"provider"`
-	LlamacppArgs any    `yaml:"llamacpp_args"`
+	Provider            string `yaml:"provider"`
+	LlamacppPresetsFile string `yaml:"llamacpp_presets_file"`
 }
 
 // Load reads the config at path. A missing file yields the defaults
@@ -51,26 +50,5 @@ func Load(path string) (Config, error) {
 	if provider != "llamacpp" && provider != "ollama" {
 		return Config{}, fmt.Errorf("Invalid provider '%s' in %s. Must be 'llamacpp' or 'ollama'.", provider, path)
 	}
-	return Config{Provider: provider, LlamacppArgs: words(raw.LlamacppArgs)}, nil
-}
-
-// words turns a config value into server-arg words: a string is split on
-// whitespace; a list contributes one word per item.
-func words(v any) []string {
-	switch t := v.(type) {
-	case nil:
-		return nil
-	case string:
-		return strings.Fields(t)
-	case []any:
-		var out []string
-		for _, item := range t {
-			if s := strings.TrimSpace(fmt.Sprint(item)); s != "" {
-				out = append(out, s)
-			}
-		}
-		return out
-	default:
-		return nil
-	}
+	return Config{Provider: provider, LlamacppPresetsFile: raw.LlamacppPresetsFile}, nil
 }

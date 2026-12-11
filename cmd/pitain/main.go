@@ -65,6 +65,7 @@ func main() {
 		Cfg:     cfg,
 		Assets:  sync.OnceValues(assets.Ensure),
 		WorkDir: workDir,
+		Home:    home,
 		Flavor:  suffix,
 		Out:     os.Stdout,
 		Err:     os.Stderr,

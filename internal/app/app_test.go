@@ -16,6 +16,7 @@ import (
 
 const (
 	workDir   = "/srv/app"
+	home      = "/home/tester"
 	projName  = "pitain-app-dae668e4" // naming.Project("/srv/app")
 	dirName   = "app"
 	pitainDir = "/repo"
@@ -97,11 +98,22 @@ func newApp(r *fakeRunner, cfg config.Config) (app.App, *bytes.Buffer, *bytes.Bu
 		Cfg:     cfg,
 		Assets:  func() (string, error) { return pitainDir, nil },
 		WorkDir: workDir,
+		Home:    home,
 		Flavor:  "-cuda",
 		Out:     out,
 		Err:     errBuf,
 	}
 	return a, out, errBuf
+}
+
+// writePresets creates a real presets file and returns its absolute path.
+func writePresets(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "presets.ini")
+	if err := os.WriteFile(path, []byte("[*]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 func assertCall(t *testing.T, f *fakeRunner, i int, want fakeCall) {
@@ -357,7 +369,7 @@ func TestUnknownCommand(t *testing.T) {
 
 func TestOverrideAddedToDeps(t *testing.T) {
 	r := &fakeRunner{}
-	a, _, _ := newApp(r, config.Config{Provider: "llamacpp", LlamacppArgs: []string{"-m", "it's"}})
+	a, _, _ := newApp(r, config.Config{Provider: "llamacpp", LlamacppPresetsFile: writePresets(t)})
 	if code := a.Run([]string{"deps"}); code != 0 {
 		t.Fatalf("exit = %d", code)
 	}
@@ -371,10 +383,11 @@ func TestOverrideAddedToDeps(t *testing.T) {
 	}
 }
 
-// The llama.cpp args override file is only needed by deps commands. A
-// non-deps command like ps must not create one, even when args are set.
+// The presets override file is only needed by deps commands. A non-deps
+// command like ps must not create one, even when a presets file is set.
 // The deps case doubles as a check that the observer can see the file.
 func TestOverrideWrittenOnlyForDepsCommands(t *testing.T) {
+	presets := writePresets(t)
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
 	observe := func() bool {
@@ -388,7 +401,7 @@ func TestOverrideWrittenOnlyForDepsCommands(t *testing.T) {
 			sawPs = true
 		}
 	}}
-	aPs, _, _ := newApp(rPs, config.Config{Provider: "llamacpp", LlamacppArgs: []string{"-m", "x"}})
+	aPs, _, _ := newApp(rPs, config.Config{Provider: "llamacpp", LlamacppPresetsFile: presets})
 	if code := aPs.Run([]string{"ps"}); code != 0 {
 		t.Fatalf("ps exit = %d", code)
 	}
@@ -402,12 +415,54 @@ func TestOverrideWrittenOnlyForDepsCommands(t *testing.T) {
 			sawDeps = true
 		}
 	}}
-	aDeps, _, _ := newApp(rDeps, config.Config{Provider: "llamacpp", LlamacppArgs: []string{"-m", "x"}})
+	aDeps, _, _ := newApp(rDeps, config.Config{Provider: "llamacpp", LlamacppPresetsFile: presets})
 	if code := aDeps.Run([]string{"deps"}); code != 0 {
 		t.Fatalf("deps exit = %d", code)
 	}
 	if !sawDeps {
 		t.Fatal("deps did not create an override file")
+	}
+}
+
+func TestDepsPresetsFileMissing(t *testing.T) {
+	r := &fakeRunner{}
+	a, _, errBuf := newApp(r, config.Config{Provider: "llamacpp", LlamacppPresetsFile: "/nonexistent/presets.ini"})
+	if code := a.Run([]string{"deps"}); code != 1 {
+		t.Fatalf("exit = %d, want 1", code)
+	}
+	if !strings.Contains(errBuf.String(), "not found") {
+		t.Fatalf("err = %q, want 'not found'", errBuf.String())
+	}
+	if len(r.calls) != 0 {
+		t.Fatalf("got %d runner calls, want 0 (must fail before podman)", len(r.calls))
+	}
+}
+
+func TestDepsPresetsFileRelative(t *testing.T) {
+	r := &fakeRunner{}
+	a, _, errBuf := newApp(r, config.Config{Provider: "llamacpp", LlamacppPresetsFile: "presets.ini"})
+	if code := a.Run([]string{"deps"}); code != 1 {
+		t.Fatalf("exit = %d, want 1", code)
+	}
+	if !strings.Contains(errBuf.String(), "absolute path") {
+		t.Fatalf("err = %q, want 'absolute path'", errBuf.String())
+	}
+}
+
+func TestDepsPresetsFileTildeExpansion(t *testing.T) {
+	homeDir := t.TempDir()
+	presets := filepath.Join(homeDir, "presets.ini")
+	if err := os.WriteFile(presets, []byte("[*]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := &fakeRunner{}
+	a, _, _ := newApp(r, config.Config{Provider: "llamacpp", LlamacppPresetsFile: "~/presets.ini"})
+	a.Home = homeDir
+	if code := a.Run([]string{"deps"}); code != 0 {
+		t.Fatalf("exit = %d", code)
+	}
+	if len(r.calls) != 1 {
+		t.Fatalf("got %d runner calls, want 1", len(r.calls))
 	}
 }
 

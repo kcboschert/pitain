@@ -26,20 +26,38 @@ func TestComposeArgsEmptyProfileOmitsFlag(t *testing.T) {
 	}
 }
 
-func TestWriteOverride(t *testing.T) {
-	path, err := podman.WriteOverride([]string{"-m", "it's", "--port", "8081"})
+func TestWritePresetOverride(t *testing.T) {
+	path, err := podman.WritePresetOverride("/home/testuser/presets.ini")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	defer os.Remove(path)
 	want := "services:\n  llamacpp:\n    command:\n" +
-		"      - '-m'\n      - 'it''s'\n      - '--port'\n      - '8081'\n"
+		"      - '--models-preset'\n" +
+		"      - '/root/pitain-presets.ini'\n" +
+		"    volumes:\n" +
+		"      - '/home/testuser/presets.ini:/root/pitain-presets.ini:ro'\n"
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if string(data) != want {
 		t.Fatalf("override content = %q, want %q", string(data), want)
+	}
+}
+
+func TestWritePresetOverrideEscapesQuote(t *testing.T) {
+	path, err := podman.WritePresetOverride("/home/testuser/it's.ini")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	defer os.Remove(path)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !strings.Contains(string(data), `'/home/testuser/it''s.ini:/root/pitain-presets.ini:ro'`) {
+		t.Fatalf("override should escape the single quote, got %q", string(data))
 	}
 }
 

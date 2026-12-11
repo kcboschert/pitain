@@ -73,20 +73,27 @@ func ComposeArgs(profile, project string, files []string, sub []string) []string
 	return append(args, sub...)
 }
 
-// WriteOverride writes a compose override file giving the llama.cpp
-// server its args as a literal YAML list, and returns its path. Words
-// are single-quoted with ' doubled (YAML escaping). The caller removes
-// the file when done.
-func WriteOverride(args []string) (string, error) {
+// PresetContainerPath is where the presets file is mounted inside the
+// llama.cpp container.
+const PresetContainerPath = "/root/pitain-presets.ini"
+
+// WritePresetOverride writes a compose override file that bind-mounts the
+// host presets file read-only into the llama.cpp container and points the
+// server at it with --models-preset, so it starts in router mode. It
+// returns the temp file's path; the caller removes the file when done.
+// List items are single-quoted with ' doubled (YAML escaping).
+func WritePresetOverride(hostPath string) (string, error) {
 	f, err := os.CreateTemp("", "pitain-*.yaml")
 	if err != nil {
 		return "", err
 	}
+	volume := hostPath + ":" + PresetContainerPath + ":ro"
 	var buf strings.Builder
 	buf.WriteString("services:\n  llamacpp:\n    command:\n")
-	for _, w := range args {
-		buf.WriteString("      - '" + strings.ReplaceAll(w, "'", "''") + "'\n")
-	}
+	buf.WriteString("      - '--models-preset'\n")
+	buf.WriteString("      - '" + PresetContainerPath + "'\n")
+	buf.WriteString("    volumes:\n")
+	buf.WriteString("      - '" + strings.ReplaceAll(volume, "'", "''") + "'\n")
 	if _, err := f.WriteString(buf.String()); err != nil {
 		f.Close()
 		os.Remove(f.Name())

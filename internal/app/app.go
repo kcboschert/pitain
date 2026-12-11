@@ -22,6 +22,7 @@ type App struct {
 	// commands never touch the assets.
 	Assets   func() (string, error)
 	WorkDir  string // absolute cwd
+	Home     string // user home dir, used to expand ~ in file paths
 	Flavor   string // LLAMACPP_FLAVOR suffix, may be ""
 	Out, Err io.Writer
 }
@@ -183,10 +184,14 @@ func (a App) runDeps(profile string, sub []string) int {
 		return a.fail(err)
 	}
 	files := []string{filepath.Join(dir, "compose.deps.yaml")}
-	// The llama.cpp args override is only needed by deps; write it here so
+	// The presets override is only needed by deps; write it here so
 	// commands that don't run deps (ps, exec, ...) never create a temp file.
-	if len(a.Cfg.LlamacppArgs) > 0 {
-		path, err := podman.WriteOverride(a.Cfg.LlamacppArgs)
+	if a.Cfg.LlamacppPresetsFile != "" {
+		hostPath, err := resolvePresetsPath(a.Cfg.LlamacppPresetsFile, a.Home)
+		if err != nil {
+			return a.fail(err)
+		}
+		path, err := podman.WritePresetOverride(hostPath)
 		if err != nil {
 			return a.fail(err)
 		}
@@ -198,6 +203,33 @@ func (a App) runDeps(profile string, sub []string) int {
 		return a.fail(err)
 	}
 	return 0
+}
+
+// resolvePresetsPath expands a leading ~ and validates the presets file
+// path: after expansion it must be absolute and name an existing file.
+// home is the user's home directory, used to expand ~.
+func resolvePresetsPath(raw, home string) (string, error) {
+	p := raw
+	switch {
+	case p == "~":
+		p = home
+	case strings.HasPrefix(p, "~/"):
+		p = filepath.Join(home, p[2:])
+	}
+	if !filepath.IsAbs(p) {
+		return "", fmt.Errorf("llamacpp_presets_file must be an absolute path or start with ~: %q", raw)
+	}
+	fi, err := os.Stat(p)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", fmt.Errorf("llamacpp_presets_file not found: %s", p)
+		}
+		return "", fmt.Errorf("llamacpp_presets_file: %w", err)
+	}
+	if fi.IsDir() {
+		return "", fmt.Errorf("llamacpp_presets_file is a directory, want a file: %s", p)
+	}
+	return p, nil
 }
 
 func (a App) runAgent(profile string, sub []string) int {
