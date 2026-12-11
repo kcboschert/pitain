@@ -7,7 +7,15 @@ RUN <<EOF
   extrepo enable mise
   apt-get remove -y --auto-remove extrepo
   apt-get update
-  apt-get install -y build-essential curl dnsutils git iputils-ping libicu76 mise net-tools
+  apt-get install -y \
+    build-essential \
+    curl \
+    dnsutils \
+    git \
+    iputils-ping \
+    libicu76 \
+    mise \
+    net-tools
   rm -rf /var/lib/apt/lists/*
 EOF
 
