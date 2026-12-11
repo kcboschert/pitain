@@ -93,13 +93,13 @@ func newApp(r *fakeRunner, cfg config.Config) (app.App, *bytes.Buffer, *bytes.Bu
 	out := &bytes.Buffer{}
 	errBuf := &bytes.Buffer{}
 	a := app.App{
-		Runner:    r,
-		Cfg:       cfg,
-		PitainDir: pitainDir,
-		WorkDir:   workDir,
-		Flavor:    "-cuda",
-		Out:       out,
-		Err:       errBuf,
+		Runner:  r,
+		Cfg:     cfg,
+		Assets:  func() (string, error) { return pitainDir, nil },
+		WorkDir: workDir,
+		Flavor:  "-cuda",
+		Out:     out,
+		Err:     errBuf,
 	}
 	return a, out, errBuf
 }
@@ -424,16 +424,19 @@ func TestCommandErrorExitCode(t *testing.T) {
 	}
 }
 
-func TestComposeRequiresPitainDir(t *testing.T) {
-	dirErr := errors.New("set PITAIN_DIR")
+// Compose commands need the runtime files; a failing assets provider
+// must stop them before any podman call. Read-only commands must keep
+// working even when the provider fails.
+func TestComposeRequiresAssets(t *testing.T) {
+	dirErr := errors.New("assets unavailable")
 
 	r := &fakeRunner{}
 	a, _, errBuf := newApp(r, config.Config{Provider: "llamacpp"})
-	a.PitainDirErr = dirErr
+	a.Assets = func() (string, error) { return "", dirErr }
 	if code := a.Run([]string{"up"}); code != 1 {
 		t.Fatalf("up exit = %d, want 1", code)
 	}
-	if !strings.Contains(errBuf.String(), "set PITAIN_DIR") {
+	if !strings.Contains(errBuf.String(), "assets unavailable") {
 		t.Fatalf("err = %q", errBuf.String())
 	}
 	if len(r.calls) != 0 {
@@ -443,7 +446,7 @@ func TestComposeRequiresPitainDir(t *testing.T) {
 	for _, cmd := range []string{"help", "ps", "downall", "exec"} {
 		r2 := &fakeRunner{outputs: map[string]string{psKey: ""}}
 		a2, _, _ := newApp(r2, config.Config{Provider: "llamacpp"})
-		a2.PitainDirErr = dirErr
+		a2.Assets = func() (string, error) { return "", dirErr }
 		if code := a2.Run([]string{cmd}); code != 0 {
 			t.Fatalf("%s exit = %d, want 0", cmd, code)
 		}

@@ -15,13 +15,15 @@ import (
 
 // App wires everything Run needs.
 type App struct {
-	Runner       podman.Runner
-	Cfg          config.Config
-	PitainDir    string // may be "" if resolution failed
-	PitainDirErr error  // set when resolution failed; compose commands fail with it
-	WorkDir      string // absolute cwd
-	Flavor       string // LLAMACPP_FLAVOR suffix, may be ""
-	Out, Err     io.Writer
+	Runner podman.Runner
+	Cfg    config.Config
+	// Assets returns the directory holding the runtime files (compose
+	// files, Dockerfile). Only compose commands call it; read-only
+	// commands never touch the assets.
+	Assets   func() (string, error)
+	WorkDir  string // absolute cwd
+	Flavor   string // LLAMACPP_FLAVOR suffix, may be ""
+	Out, Err io.Writer
 }
 
 const usageText = `Usage: pitain [COMMAND]
@@ -81,8 +83,8 @@ func (a App) Run(args []string) int {
 }
 
 func (a App) cmdUp(extras []string) int {
-	if a.PitainDirErr != nil {
-		return a.fail(a.PitainDirErr)
+	if _, err := a.Assets(); err != nil {
+		return a.fail(err)
 	}
 	fmt.Fprintf(a.Out, "Starting shared dependencies (project: %s)...\n", podman.DepsProject)
 	if code := a.runDeps(a.Cfg.Provider, append([]string{"up", "-d"}, extras...)); code != 0 {
@@ -119,8 +121,8 @@ func (a App) execShell(extras []string) int {
 }
 
 func (a App) cmdDown(extras []string) int {
-	if a.PitainDirErr != nil {
-		return a.fail(a.PitainDirErr)
+	if _, err := a.Assets(); err != nil {
+		return a.fail(err)
 	}
 	fmt.Fprintf(a.Out, "Stopping agent for: %s\n", a.WorkDir)
 	return a.runAgent("", append([]string{"down"}, extras...))
@@ -149,8 +151,8 @@ func (a App) cmdDownall() int {
 }
 
 func (a App) cmdDeps(sub []string, extras []string) int {
-	if a.PitainDirErr != nil {
-		return a.fail(a.PitainDirErr)
+	if _, err := a.Assets(); err != nil {
+		return a.fail(err)
 	}
 	return a.runDeps(a.Cfg.Provider, append(append([]string{}, sub...), extras...))
 }
@@ -165,8 +167,8 @@ func (a App) cmdPs() int {
 }
 
 func (a App) cmdUpdate() int {
-	if a.PitainDirErr != nil {
-		return a.fail(a.PitainDirErr)
+	if _, err := a.Assets(); err != nil {
+		return a.fail(err)
 	}
 	if code := a.runDeps(a.Cfg.Provider, []string{"pull"}); code != 0 {
 		return code
@@ -176,7 +178,11 @@ func (a App) cmdUpdate() int {
 }
 
 func (a App) runDeps(profile string, sub []string) int {
-	files := []string{filepath.Join(a.PitainDir, "compose.deps.yaml")}
+	dir, err := a.Assets()
+	if err != nil {
+		return a.fail(err)
+	}
+	files := []string{filepath.Join(dir, "compose.deps.yaml")}
 	// The llama.cpp args override is only needed by deps; write it here so
 	// commands that don't run deps (ps, exec, ...) never create a temp file.
 	if len(a.Cfg.LlamacppArgs) > 0 {
@@ -195,8 +201,12 @@ func (a App) runDeps(profile string, sub []string) int {
 }
 
 func (a App) runAgent(profile string, sub []string) int {
+	dir, err := a.Assets()
+	if err != nil {
+		return a.fail(err)
+	}
 	name := Project(a.WorkDir)
-	files := []string{filepath.Join(a.PitainDir, "compose.agent.yaml")}
+	files := []string{filepath.Join(dir, "compose.agent.yaml")}
 	args := podman.ComposeArgs(profile, name, files, sub)
 	if err := a.Runner.Run(a.agentEnv(), "podman", args...); err != nil {
 		return a.fail(err)

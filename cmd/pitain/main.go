@@ -7,8 +7,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 
 	"github.com/kcboschert/pitain/internal/app"
+	"github.com/kcboschert/pitain/internal/assets"
 	"github.com/kcboschert/pitain/internal/config"
 	"github.com/kcboschert/pitain/internal/flavor"
 	"github.com/kcboschert/pitain/internal/podman"
@@ -41,14 +43,6 @@ func main() {
 	host := flavor.Probe(shellExecer{})
 	suffix := flavor.Suffix(os.Getenv("LLAMA_BACKEND"), host)
 
-	exeDir := ""
-	if exe, err := os.Executable(); err == nil {
-		exeDir = filepath.Dir(exe)
-	}
-	// Resolution failure is not fatal here: only compose commands fail
-	// with it, so help/ps/downall/exec keep working from any directory.
-	pitainDir, dirErr := app.ResolvePitainDir(exeDir)
-
 	if cfg.Provider == "ollama" {
 		models := os.Getenv("OLLAMA_MODELS")
 		if models == "" {
@@ -67,14 +61,13 @@ func main() {
 	}
 
 	a := app.App{
-		Runner:       podman.Real{},
-		Cfg:          cfg,
-		PitainDir:    pitainDir,
-		PitainDirErr: dirErr,
-		WorkDir:      workDir,
-		Flavor:       suffix,
-		Out:          os.Stdout,
-		Err:          os.Stderr,
+		Runner:  podman.Real{},
+		Cfg:     cfg,
+		Assets:  sync.OnceValues(assets.Ensure),
+		WorkDir: workDir,
+		Flavor:  suffix,
+		Out:     os.Stdout,
+		Err:     os.Stderr,
 	}
 	os.Exit(a.Run(os.Args[1:]))
 }
