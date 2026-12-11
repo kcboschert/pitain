@@ -15,10 +15,10 @@ Stack: Podman, Podman Compose, mise, llama.cpp, Ollama, Debian, Go
 * `compose.deps.yaml`: Shared inference services (`llamacpp`, `ollama`), selected via compose profiles.
 * `compose.agent.yaml`: Per-project agent container; joins the external `pitain-deps` network.
 * `Dockerfile`: Agent image (debian:stable-slim + mise; bootstraps the container toolset at build time).
-* `bin/`: In-container helper scripts — `update` (apt upgrade + `mise up`), copied into the image at `/usr/local/bin`.
 * `Makefile`: `build`, `test`, `install` targets.
 * `install.sh`: Builds the Go binary and installs a `/usr/local/bin/pitain` wrapper that sets `PITAIN_DIR` and execs it.
-* `mise_config.toml`: Container toolset managed by mise (pi, go, node, python, dotnet, neovim, ripgrep, jq, hunk, rtk, uv, git-lfs).
+* `image/`: Files intended for the podman image, COPYed by the Dockerfile.
+* `image/mise_config.toml`: Container toolset managed by mise (pi, go, node, python, dotnet, neovim, ripgrep, jq, hunk, rtk, uv, git-lfs).
 * `mise.toml`: Host-side tools needed to build the CLI (`go`).
 * `TODO.md`: Planned work.
 * `.pi/`, `.pi-subagents/`: Pi project config + subagent mission artifacts (untracked runtime data).
@@ -38,15 +38,9 @@ Stack: Podman, Podman Compose, mise, llama.cpp, Ollama, Debian, Go
 | Downdeps (stop deps) | `pitain downdeps` |
 | Help | `pitain help` |
 
-Inside the agent container:
-
-| Action | Command |
-| -------- | --------- |
-| Update system + mise tools | `update` |
-
 ## CODING STANDARDS
 
-* **Language**: Go (CLI), YAML (compose files), Dockerfile, Bash (install + in-container helpers).
+* **Language**: Go (CLI), YAML (compose files), Dockerfile, Bash (install).
 * **Style**: TDD — every package under `internal/` has tests; run `go test ./...` (or `make test`). Simple, readable code over clever.
 
 ## WHERE TO LOOK
@@ -67,6 +61,6 @@ Inside the agent container:
 * Per-project agent naming: `pitain-<lowercased basename>-<first 8 chars of sha256 of full path>`, so projects with the same name in different directories don't collide. The workdir in the container is `/root/<basename>`.
 * Agent container env: `PITAIN_PROVIDER`, `LLAMA_BASE_URL` / `LLAMA_SERVER_URL` (`http://llamacpp:8080`), `OLLAMA_API_BASE` (`http://ollama:11434`).
 * Pi Session Continuity: `~/.pi` and `~/.agents` are mounted from the host to persist sessions.
-* Pre-installed tools: `pi`, `mise`, `git`, plus the rest of the `mise_config.toml` toolset (bootstrapped at image build; `mise` activates via `.bashrc`).
-* `pitain update` pulls the dep images and rebuilds the agent image with `--pull --no-cache`. In-container `update` runs `apt-get upgrade` + `mise up`.
+* Pre-installed tools: `pi`, `mise`, `git`, plus the rest of the `image/mise_config.toml` toolset (bootstrapped at image build; `mise` activates via `.bashrc`).
+* `pitain update` pulls the dep images and rebuilds the agent image with `--pull --no-cache`.
 * Future work is planned in `TODO.md`.
