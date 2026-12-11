@@ -7,4 +7,4 @@ test:
 	go test ./...
 
 install:
-	./install.sh
+	go install ./cmd/pitain

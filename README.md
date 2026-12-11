@@ -40,7 +40,7 @@ cd ~/pitain
 make install
 ```
 
-This compiles the binary and writes a `/usr/local/bin/pitain` wrapper that points at the repo (the compose files live there and are found via `PITAIN_DIR`). `./install.sh` does the same thing.
+`make install` runs `go install ./cmd/pitain`, which places the binary in `$(go env GOBIN)` or `$(go env GOPATH)/bin` (default `~/go/bin`) — make sure that directory is on your PATH. The binary is self-contained: the first compose command extracts its runtime files (compose files, Dockerfile) to `~/.cache/pitain`. For development against a checkout, set `PITAIN_DIR` to the repo directory to use its files instead.
 
 ### Basic Usage
 
