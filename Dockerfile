@@ -25,11 +25,12 @@ WORKDIR /root
 ENV EDITOR=nvim
 
 COPY image/mise_config.toml /etc/mise/config.toml
+
+RUN echo 'eval "$(mise activate bash)"' >> "$HOME/.bashrc" && mise bootstrap
+
 COPY image/forward-8080.sh /usr/local/bin/forward-8080.sh
 COPY image/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod 0755 /usr/local/bin/forward-8080.sh /usr/local/bin/entrypoint.sh && ls -l /usr/local/bin
-
-RUN echo 'eval "$(mise activate bash)"' >> "$HOME/.bashrc" && mise bootstrap
 
 STOPSIGNAL SIGKILL
 
