@@ -1,6 +1,6 @@
 # PROJECT KNOWLEDGE BASE
 
-**Generated:** 2026-12-05
+**Generated:** 2026-12-12
 
 ## OVERVIEW
 
@@ -21,6 +21,7 @@ Stack: Podman, Podman Compose, mise, llama.cpp, Ollama, Debian, Go
 * `image/mise_config.toml`: Container toolset managed by mise (pi, go, node, python, dotnet, neovim, ripgrep, jq, hunk, rtk, uv, git-lfs).
 * `mise.toml`: Host-side tools needed to build the CLI (`go`).
 * `TODO.md`: Planned work.
+* `AGENT_TODO.md`: Deferred review findings from the Go rewrite (minor behavioral divergences, test gaps, hygiene).
 * `.pi/`, `.pi-subagents/`: Pi project config + subagent mission artifacts (untracked runtime data).
 
 ## COMMANDS
@@ -37,6 +38,10 @@ Stack: Podman, Podman Compose, mise, llama.cpp, Ollama, Debian, Go
 | DownAll (stop all pi-tainers) | `pitain downall` |
 | Downdeps (stop deps) | `pitain downdeps` |
 | Help | `pitain help` |
+| Build | `make build` |
+| Test | `make test` |
+| Install | `make install` |
+| Run llamacpp container | `make llamacpp` |
 
 ## CODING STANDARDS
 
@@ -51,11 +56,11 @@ Stack: Podman, Podman Compose, mise, llama.cpp, Ollama, Debian, Go
 
 ## NOTES
 
-* Host requires Podman and an NVIDIA GPU: both dep services hardcode `gpus: all` / `nvidia.com/gpu=all`. The CLI needs Go only to build; at runtime it needs nothing but Podman (no `mise`/`yq` anymore).
+* Host requires Podman and an NVIDIA GPU: both dep services hardcode `gpus: all` / `nvidia.com/gpu=all`. The llama.cpp server binds to `127.0.0.1:8080` only (loopback). The CLI needs Go only to build; at runtime it needs nothing but Podman (no `mise`/`yq` anymore).
 * The binary is self-contained: `embed.go` embeds the compose files, Dockerfile, and `image/`; `internal/assets` extracts them to `~/.cache/pitain` (or `$XDG_CACHE_HOME/pitain`) behind a content-hash stamp, lazily and only for compose commands. `help`, `ps`, `downall`, and `exec` never touch disk. `PITAIN_DIR` env var overrides the cache dir (dev against a checkout). Deleting `~/.cache/pitain` resets it.
 * Install: `make install` runs `go install ./cmd/pitain`; the binary lands in `GOBIN`/`GOPATH/bin` (default `~/go/bin`), which must be on PATH.
 * Uses a shared `pitain-deps` compose project for inference backends; the active backend is a compose profile chosen from the config file.
-* `~/.config/pitain.yaml` sets the provider (`provider: llamacpp|ollama`, default `llamacpp`) and optional llama.cpp server args (`llamacpp_args`, word-split into individual server arguments). Missing `llamacpp_args` means the server runs with its default command. `llamacpp_args` is applied via a temp override compose file that writes the args as a literal YAML list (compose providers don't reliably turn interpolated strings into command lists).
+* `~/.config/pitain.yaml` sets the provider (`provider: llamacpp|ollama`, default `llamacpp`) and optional llama.cpp presets file (`llamacpp_presets_file`, a path to an INI presets file for router mode). When set, pitain mounts the file read-only into the container and starts llama-server with `--models-preset`. The path must be absolute or start with `~`. Missing presets file means the server runs with its default command. The presets override is applied via a temp compose file written by `internal/podman.WritePresetOverride`.
 * `LLAMACPP_FLAVOR` automatically selects the best `llama.cpp` image tag (`-cuda13`, `-cuda`, `-vulkan`, `-intel`, `-musa`, or none for CPU) based on host GPU/driver. Override with `LLAMA_BACKEND=cuda|rocm|vulkan|intel|musa|cpu`.
 * Ollama: `pitain` auto-creates the `$OLLAMA_MODELS` host dir (default `/usr/share/ollama/.ollama/models`); container context length is 131072.
 * `llamacpp` mounts the host's HF cache at `~/.cache/huggingface/hub`.
@@ -64,4 +69,5 @@ Stack: Podman, Podman Compose, mise, llama.cpp, Ollama, Debian, Go
 * Pi Session Continuity: `~/.pi` and `~/.agents` are mounted from the host to persist sessions.
 * Pre-installed tools: `pi`, `mise`, `git`, plus the rest of the `image/mise_config.toml` toolset (bootstrapped at image build; `mise` activates via `.bashrc`).
 * `pitain update` pulls the dep images and rebuilds the agent image with `--pull --no-cache`.
-* Future work is planned in `TODO.md`.
+* MIT licensed (see `LICENSE`).
+* Future work is planned in `TODO.md`; deferred review findings in `AGENT_TODO.md`.
