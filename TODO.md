@@ -1,3 +1,6 @@
+- [ ] Command to update only the deps image(s)
+- [ ] Command to not use cache on update
+- [ ] Show an info message at the beginning of any command when PITAIN_DIR is set, indicating the image artifacts from PITAIN_DIR will be used instead of the embedded artifacts
 - [ ] Allow for custom start args, so we can give specific flags like "offload MoE to CPU/RAM"
 - [ ] Investigate if we can get rid of the llama.cpp plugin and just use the native path
 - [ ] Investigate if we can use Strata in docker
