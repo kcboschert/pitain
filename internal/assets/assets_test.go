@@ -33,6 +33,8 @@ func TestEnsureExtractsFiles(t *testing.T) {
 		"compose.agent.yaml",
 		"Dockerfile",
 		"image/mise_config.toml",
+		"image/entrypoint.sh",
+		"image/forward-8080.sh",
 	} {
 		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
 			t.Fatalf("%s missing: %v", name, err)
