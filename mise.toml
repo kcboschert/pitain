@@ -5,3 +5,7 @@ go = "latest"
 "brew:podman" = "latest"
 "brew:podman-compose" = "latest"
 "apt:uidmap" = { version = "latest", os = "linux" }
+
+[env]
+# use the container files in the project root during development
+PITAIN_DIR = "{{config_root}}"
