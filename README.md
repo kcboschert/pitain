@@ -20,7 +20,7 @@
 ## Quick Start
 
 ```bash
-git clone https://github.com/kcboschert/pitain.git ~/pitain && cd ~/pitain && make install
+go install github.com/kcboschert/pitain/cmd/pitain@latest
 cd /my/project
 pitain
 ```
@@ -32,15 +32,15 @@ pitain
 
 ### Installation
 
-`pitain` is a Go binary built from source. To build it and install it:
+`pitain` is a Go binary. Install it from GitHub with `go install`:
 
 ```bash
-git clone https://github.com/kcboschert/pitain.git ~/pitain
-cd ~/pitain
-make install
+go install github.com/kcboschert/pitain/cmd/pitain@latest
 ```
 
-`make install` runs `go install ./cmd/pitain`, which places the binary in `$(go env GOBIN)` or `$(go env GOPATH)/bin` (default `~/go/bin`) — make sure that directory is on your PATH. The binary is self-contained: the first compose command extracts its runtime files (compose files, Dockerfile) to `~/.cache/pitain`. For development against a checkout, set `PITAIN_DIR` to the repo directory to use its files instead.
+This places the binary in `$(go env GOBIN)` or `$(go env GOPATH)/bin`. The binary is self-contained: the first compose command extracts its runtime files (compose files, Dockerfile) to `~/.cache/pitain`.
+
+To develop against a checkout, clone the repo and run `make install` (which runs `go install ./cmd/pitain`). Then set `PITAIN_DIR` to the repo directory so pitain uses the checkout's runtime files instead of the extracted ones.
 
 ### Basic Usage
 
