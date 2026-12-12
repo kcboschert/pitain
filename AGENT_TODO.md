@@ -22,3 +22,4 @@ Context for the agent: tests run with `go test ./...` (67 passing at time of wri
 ## Hygiene
 
 - [ ] **10. Stale `// indirect` marker in `go.mod`** — `go.yaml.in/yaml/v3` is imported directly; `go mod tidy` drops the comment. No runtime effect.
+- [ ] **11. Package `internal/podman` now wraps either CLI** — after `container_backend`, the package drives podman or docker. Rename to a backend-neutral name (e.g. `internal/container`) and update imports in `internal/app/app.go` and `cmd/pitain/main.go`. No behavior change; tests move with it.

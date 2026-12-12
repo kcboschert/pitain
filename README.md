@@ -27,7 +27,7 @@ pitain
 
 ### Prerequisites
 
-- [Podman](https://podman.io/)
+- [Podman](https://podman.io/) or [Docker](https://www.docker.com/) (set `container_backend: docker` to use Docker)
 - [Go](https://go.dev/) (to build pitain from source)
 
 ### Installation
@@ -78,6 +78,8 @@ pitain help
 ```yaml
 # which shared inference provider to run (llamacpp or ollama)
 provider: llamacpp
+# which container CLI to drive (podman or docker). Default: podman
+container_backend: podman
 # INI presets file for the llama.cpp server (optional). Empty = the image's
 # default command (no arguments). When set, pitain mounts it into the
 # container and starts llama-server in router mode via --models-preset.
