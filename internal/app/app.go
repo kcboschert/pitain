@@ -1,5 +1,5 @@
 // Package app implements pitain's CLI: command dispatch and the
-// podman compose orchestration behind each subcommand.
+// container compose orchestration behind each subcommand.
 package app
 
 import (
@@ -42,7 +42,7 @@ const usageText = `Usage: pitain [COMMAND]
 `
 
 // Run dispatches one command. args[0] is the command (default "up");
-// args[1:] are passed through to podman, like the bash script. It
+// args[1:] are passed through to the container CLI, like the bash script. It
 // returns the process exit code.
 func (a App) Run(args []string) int {
 	cmd := "up"
@@ -115,7 +115,7 @@ func (a App) execShell(extras []string) int {
 	if len(extras) == 0 {
 		cmdArgs = append(cmdArgs, "/bin/bash")
 	}
-	if err := a.Runner.RunInteractive(nil, "podman", cmdArgs...); err != nil {
+	if err := a.Runner.RunInteractive(nil, a.backend(), cmdArgs...); err != nil {
 		return a.fail(err)
 	}
 	return 0
@@ -131,7 +131,7 @@ func (a App) cmdDown(extras []string) int {
 
 func (a App) cmdDownall() int {
 	fmt.Fprintf(a.Out, "Stopping all pi-tainers...\n")
-	out, err := a.Runner.Output(nil, "podman", "ps", "-q", "--filter", "name=pitain")
+	out, err := a.Runner.Output(nil, a.backend(), "ps", "-q", "--filter", "name=pitain")
 	if err != nil {
 		return a.fail(err)
 	}
@@ -144,7 +144,7 @@ func (a App) cmdDownall() int {
 		if line == "" {
 			continue
 		}
-		if err := a.Runner.Run(nil, "podman", "stop", line); err != nil {
+		if err := a.Runner.Run(nil, a.backend(), "stop", line); err != nil {
 			return a.fail(err)
 		}
 	}
@@ -161,7 +161,7 @@ func (a App) cmdDeps(sub []string, extras []string) int {
 func (a App) cmdPs() int {
 	// The format arg keeps literal backslash-t, like bash's single quotes.
 	format := `table {{.Names}}\t{{.Status}}\t{{.Ports}}\t{{.Image}}`
-	if err := a.Runner.Run(nil, "podman", "ps", "--filter", "name=pitain", "--format", format); err != nil {
+	if err := a.Runner.Run(nil, a.backend(), "ps", "--filter", "name=pitain", "--format", format); err != nil {
 		return a.fail(err)
 	}
 	return 0
@@ -199,7 +199,7 @@ func (a App) runDeps(profile string, sub []string) int {
 		files = append(files, path)
 	}
 	args := podman.ComposeArgs(profile, podman.DepsProject, files, sub)
-	if err := a.Runner.Run([]string{"LLAMACPP_FLAVOR=" + a.Flavor}, "podman", args...); err != nil {
+	if err := a.Runner.Run([]string{"LLAMACPP_FLAVOR=" + a.Flavor}, a.backend(), args...); err != nil {
 		return a.fail(err)
 	}
 	return 0
@@ -240,7 +240,7 @@ func (a App) runAgent(profile string, sub []string) int {
 	name := Project(a.WorkDir)
 	files := []string{filepath.Join(dir, "compose.agent.yaml")}
 	args := podman.ComposeArgs(profile, name, files, sub)
-	if err := a.Runner.Run(a.agentEnv(), "podman", args...); err != nil {
+	if err := a.Runner.Run(a.agentEnv(), a.backend(), args...); err != nil {
 		return a.fail(err)
 	}
 	return 0
@@ -255,6 +255,15 @@ func (a App) agentEnv() []string {
 		"PITAIN_CONTAINER_NAME=" + Project(a.WorkDir),
 		"PITAIN_DIR_NAME=" + strings.ToLower(filepath.Base(a.WorkDir)),
 	}
+}
+
+// backend returns the container CLI binary to run. An empty backend
+// (programmatically built config) defaults to podman.
+func (a App) backend() string {
+	if a.Cfg.ContainerBackend == "" {
+		return "podman"
+	}
+	return a.Cfg.ContainerBackend
 }
 
 func (a App) fail(err error) int {

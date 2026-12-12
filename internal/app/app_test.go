@@ -507,3 +507,25 @@ func TestComposeRequiresAssets(t *testing.T) {
 		}
 	}
 }
+
+// Every runner call site must use the configured backend: deps and agent
+// compose (Run), exec (RunInteractive), ps (Run), downall (Output + Run).
+func TestDockerBackendFlowsThroughAllCallSites(t *testing.T) {
+	r := &fakeRunner{outputs: map[string]string{
+		"Output docker ps -q --filter name=pitain": "pitain-agent",
+	}}
+	a, _, _ := newApp(r, config.Config{Provider: "llamacpp", ContainerBackend: "docker"})
+	for _, cmd := range [][]string{{"up"}, {"ps"}, {"downall"}} {
+		if code := a.Run(cmd); code != 0 {
+			t.Fatalf("%v: exit = %d", cmd, code)
+		}
+	}
+	if len(r.calls) != 6 {
+		t.Fatalf("got %d calls, want 6: %+v", len(r.calls), r.calls)
+	}
+	for _, c := range r.calls {
+		if c.name != "docker" {
+			t.Fatalf("call used %q, want docker: %+v", c.name, c)
+		}
+	}
+}
