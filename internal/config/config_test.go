@@ -109,3 +109,58 @@ func TestPresetsFileNull(t *testing.T) {
 		t.Fatalf("presets file = %q, want empty", cfg.LlamacppPresetsFile)
 	}
 }
+
+func TestContainerBackendDefaults(t *testing.T) {
+	// missing file
+	cfg, err := config.Load(filepath.Join(t.TempDir(), "pitain.yaml"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.ContainerBackend != "podman" {
+		t.Fatalf("ContainerBackend = %q, want podman", cfg.ContainerBackend)
+	}
+	// file with other keys but no container_backend
+	cfg, err = config.Load(writeFile(t, "provider: ollama"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.ContainerBackend != "podman" {
+		t.Fatalf("ContainerBackend = %q, want podman", cfg.ContainerBackend)
+	}
+}
+
+func TestContainerBackendDocker(t *testing.T) {
+	cfg, err := config.Load(writeFile(t, "container_backend: docker"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.ContainerBackend != "docker" {
+		t.Fatalf("ContainerBackend = %q, want docker", cfg.ContainerBackend)
+	}
+}
+
+func TestContainerBackendNull(t *testing.T) {
+	cfg, err := config.Load(writeFile(t, "container_backend: null"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.ContainerBackend != "podman" {
+		t.Fatalf("ContainerBackend = %q, want podman", cfg.ContainerBackend)
+	}
+}
+
+func TestInvalidContainerBackend(t *testing.T) {
+	path := writeFile(t, "container_backend: podmanx")
+	_, err := config.Load(path)
+	if err == nil {
+		t.Fatal("expected error for invalid container_backend")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "Invalid container_backend 'podmanx'") || !strings.Contains(msg, path) {
+		t.Fatalf("error = %q", msg)
+	}
+	// Case-sensitive like provider: "Docker" is rejected, not defaulted.
+	if _, err := config.Load(writeFile(t, "container_backend: Docker")); err == nil {
+		t.Fatal("expected error for 'Docker'")
+	}
+}

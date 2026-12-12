@@ -16,13 +16,19 @@ type Config struct {
 	// LlamacppPresetsFile is a host path to an INI presets file for the
 	// llama.cpp router server; empty means the image's default command.
 	LlamacppPresetsFile string
+	// ContainerBackend is "podman" or "docker": the container CLI pitain
+	// drives. Podman and Docker expose a compatible CLI for everything
+	// pitain uses, so the two are interchangeable.
+	ContainerBackend string
 }
 
 const defaultProvider = "llamacpp"
+const defaultContainerBackend = "podman"
 
 type rawConfig struct {
 	Provider            string `yaml:"provider"`
 	LlamacppPresetsFile string `yaml:"llamacpp_presets_file"`
+	ContainerBackend    string `yaml:"container_backend"`
 }
 
 // Load reads the config at path. A missing file yields the defaults
@@ -31,7 +37,7 @@ type rawConfig struct {
 func Load(path string) (Config, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return Config{Provider: defaultProvider}, nil
+		return Config{Provider: defaultProvider, ContainerBackend: defaultContainerBackend}, nil
 	}
 	if err != nil {
 		return Config{}, err
@@ -50,5 +56,12 @@ func Load(path string) (Config, error) {
 	if provider != "llamacpp" && provider != "ollama" {
 		return Config{}, fmt.Errorf("Invalid provider '%s' in %s. Must be 'llamacpp' or 'ollama'.", provider, path)
 	}
-	return Config{Provider: provider, LlamacppPresetsFile: raw.LlamacppPresetsFile}, nil
+	backend := raw.ContainerBackend
+	if backend == "" {
+		backend = defaultContainerBackend
+	}
+	if backend != "podman" && backend != "docker" {
+		return Config{}, fmt.Errorf("Invalid container_backend '%s' in %s. Must be 'podman' or 'docker'.", backend, path)
+	}
+	return Config{Provider: provider, LlamacppPresetsFile: raw.LlamacppPresetsFile, ContainerBackend: backend}, nil
 }
