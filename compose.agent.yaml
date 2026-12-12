@@ -15,7 +15,6 @@ services:
     volumes:
       - /etc/localtime:/etc/localtime:ro
       - /etc/timezone:/etc/timezone:ro
-      - ./bin:/usr/local/bin:ro
       - ~/.agents:/root/.agents
       - ~/.pi:/root/.pi
       - ${PITAIN_WORKDIR}:/root/${PITAIN_DIR_NAME}
