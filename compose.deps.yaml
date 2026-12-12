@@ -7,7 +7,7 @@ services:
     devices:
       - "nvidia.com/gpu=all"
     ports:
-      - 8080:8080
+      - 127.0.0.1:8080:8080
     volumes:
       - ${HOME}/.cache/huggingface/hub:/root/.cache/huggingface/hub
     networks:
