@@ -468,6 +468,92 @@ func TestOverrideAddedToAgent(t *testing.T) {
 	}
 }
 
+func TestPiVolumesAddedToAgent(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+
+	var content string
+	r := &fakeRunner{onCall: func() {
+		m, err := filepath.Glob(filepath.Join(tmp, "pitain-*.yaml"))
+		if err != nil || len(m) != 1 {
+			return
+		}
+		data, err := os.ReadFile(m[0])
+		if err == nil {
+			content = string(data)
+		}
+	}}
+	a, _, _ := newApp(r, config.Config{
+		Provider: "llamacpp",
+		PiVolumes: []string{"~/.gitconfig:/root/.gitconfig:ro"},
+	})
+	if code := a.Run([]string{"down"}); code != 0 {
+		t.Fatalf("exit = %d", code)
+	}
+	args := r.calls[0].args
+	// compose -p proj -f agentFile -f override down
+	if len(args) != 8 || args[5] != "-f" || args[6] == "" {
+		t.Fatalf("args = %q, want override -f after agent file", args)
+	}
+	want := "services:\n  pitain:\n    volumes:\n      - '~/.gitconfig:/root/.gitconfig:ro'\n"
+	if content != want {
+		t.Fatalf("override content = %q, want %q", content, want)
+	}
+	if _, err := os.Stat(args[6]); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("override file should be removed after Run: %v", err)
+	}
+}
+
+func TestPiVolumesEmptyWritesNoOverride(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	r := &fakeRunner{}
+	a, _, _ := newApp(r, config.Config{Provider: "llamacpp", PiVolumes: []string{}})
+	if code := a.Run([]string{"down"}); code != 0 {
+		t.Fatalf("exit = %d", code)
+	}
+	m, err := filepath.Glob(filepath.Join(tmp, "pitain-*.yaml"))
+	if err != nil || len(m) != 0 {
+		t.Fatalf("empty pi_volumes must not create an override file: %v", m)
+	}
+}
+
+func TestProviderVolumesAddedToDeps(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+
+	var content string
+	r := &fakeRunner{onCall: func() {
+		m, err := filepath.Glob(filepath.Join(tmp, "pitain-*.yaml"))
+		if err != nil || len(m) != 1 {
+			return
+		}
+		data, err := os.ReadFile(m[0])
+		if err == nil {
+			content = string(data)
+		}
+	}}
+	a, _, _ := newApp(r, config.Config{
+		Provider:        "ollama",
+		ProviderVolumes: []string{"/data/models:/models:ro"},
+	})
+	if code := a.Run([]string{"deps"}); code != 0 {
+		t.Fatalf("exit = %d", code)
+	}
+	args := r.calls[0].args
+	// compose --profile ollama -p pitain-deps -f depsFile -f override up -d
+	if len(args) != 11 || args[7] != "-f" || args[8] == "" {
+		t.Fatalf("args = %q, want override -f after deps file", args)
+	}
+	want := "services:\n  ollama:\n    volumes:\n      - '/data/models:/models:ro'\n"
+	if content != want {
+		t.Fatalf("override content = %q, want %q", content, want)
+	}
+	if _, err := os.Stat(args[8]); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("override file should be removed after Run: %v", err)
+	}
+}
+
 func TestDepsPresetsFileMissing(t *testing.T) {
 	r := &fakeRunner{}
 	a, _, errBuf := newApp(r, config.Config{Provider: "llamacpp", LlamacppPresetsFile: "/nonexistent/presets.ini"})

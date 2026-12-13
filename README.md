@@ -92,6 +92,15 @@ llamacpp_presets_file: ~/presets.ini
 environment:
   - DEBUG
   - API_KEY=${API_KEY}
+# Extra bind mounts for the agent container (optional). Passed through to
+# compose verbatim, exactly like compose's `volumes` attribute — pitain
+# never interprets them; compose resolves ~ and ${VAR} at run time.
+pi_volumes:
+  - ~/.gitconfig:/root/.gitconfig:ro
+# Extra bind mounts for the active provider container (llamacpp or ollama)
+# (optional), with the same verbatim pass-through rules.
+provider_volumes:
+  - /data/models:/models:ro
 ```
 
 With a presets file, llama-server runs in **router mode**: each `[section]` in the INI file defines a model and its parameters, and requests are routed by the `"model"` field. Set your pi config's model to one of the preset section names. See the [llama.cpp preset docs](https://github.com/ggml-org/llama.cpp/blob/master/docs/preset.md) for the file format.

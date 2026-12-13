@@ -108,6 +108,33 @@ func WritePresetOverride(hostPath string) (string, error) {
 	return f.Name(), nil
 }
 
+// WriteVolumeOverride writes a compose override file that appends the
+// given volume strings to a service's volumes list. Each string is
+// single-quoted with ' doubled (YAML escaping), like WritePresetOverride.
+// Compose appends override volumes to the base file's list. It returns
+// the temp file's path; the caller removes the file when done.
+func WriteVolumeOverride(service string, volumes []string) (string, error) {
+	f, err := os.CreateTemp("", "pitain-*.yaml")
+	if err != nil {
+		return "", err
+	}
+	var buf strings.Builder
+	buf.WriteString("services:\n  " + service + ":\n    volumes:\n")
+	for _, v := range volumes {
+		buf.WriteString("      - '" + strings.ReplaceAll(v, "'", "''") + "'\n")
+	}
+	if _, err := f.WriteString(buf.String()); err != nil {
+		f.Close()
+		os.Remove(f.Name())
+		return "", err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(f.Name())
+		return "", err
+	}
+	return f.Name(), nil
+}
+
 // WriteEnvironmentOverride writes a compose override file that adds the
 // config's environment block to the agent service, verbatim: list or map
 // form, bare names and ${...} interpolation are all left for compose to

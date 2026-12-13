@@ -198,6 +198,16 @@ func (a App) runDeps(profile string, sub []string) int {
 		defer os.Remove(path)
 		files = append(files, path)
 	}
+	// The provider_volumes override targets the active provider's service,
+	// which is named the same as the profile (llamacpp or ollama).
+	if len(a.Cfg.ProviderVolumes) > 0 {
+		path, err := podman.WriteVolumeOverride(a.Cfg.Provider, a.Cfg.ProviderVolumes)
+		if err != nil {
+			return a.fail(err)
+		}
+		defer os.Remove(path)
+		files = append(files, path)
+	}
 	args := podman.ComposeArgs(profile, podman.DepsProject, files, sub)
 	if err := a.Runner.Run([]string{"LLAMACPP_FLAVOR=" + a.Flavor}, a.backend(), args...); err != nil {
 		return a.fail(err)
@@ -243,6 +253,16 @@ func (a App) runAgent(profile string, sub []string) int {
 	// here so commands that don't run the agent never create a temp file.
 	if a.Cfg.HasEnvironment() {
 		path, err := podman.WriteEnvironmentOverride(a.Cfg.Environment)
+		if err != nil {
+			return a.fail(err)
+		}
+		defer os.Remove(path)
+		files = append(files, path)
+	}
+	// The pi_volumes override is only needed by agent commands; same
+	// rule: commands that don't run the agent never create a temp file.
+	if len(a.Cfg.PiVolumes) > 0 {
+		path, err := podman.WriteVolumeOverride("pitain", a.Cfg.PiVolumes)
 		if err != nil {
 			return a.fail(err)
 		}

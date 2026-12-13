@@ -77,6 +77,39 @@ func TestWritePresetOverrideEscapesQuote(t *testing.T) {
 	}
 }
 
+func TestWriteVolumeOverride(t *testing.T) {
+	path, err := podman.WriteVolumeOverride("pitain", []string{"~/.gitconfig:/root/.gitconfig:ro", "/data/models:/models:ro"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	defer os.Remove(path)
+	want := "services:\n  pitain:\n    volumes:\n" +
+		"      - '~/.gitconfig:/root/.gitconfig:ro'\n" +
+		"      - '/data/models:/models:ro'\n"
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if string(data) != want {
+		t.Fatalf("override content = %q, want %q", string(data), want)
+	}
+}
+
+func TestWriteVolumeOverrideEscapesQuote(t *testing.T) {
+	path, err := podman.WriteVolumeOverride("ollama", []string{"/home/it's:/models:ro"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	defer os.Remove(path)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !strings.Contains(string(data), `'/home/it''s:/models:ro'`) {
+		t.Fatalf("override should escape the single quote, got %q", string(data))
+	}
+}
+
 func TestWriteEnvironmentOverrideList(t *testing.T) {
 	node := envNode(t, "environment:\n  - DEBUG\n  - API_KEY=${API_KEY}")
 	path, err := podman.WriteEnvironmentOverride(node)

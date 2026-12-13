@@ -24,6 +24,14 @@ type Config struct {
 	// exactly as written so compose can interpret it (list or map form,
 	// ${...} interpolation included). Zero when the key is absent or null.
 	Environment yaml.Node
+	// PiVolumes are extra bind mounts for the agent container, passed
+	// through to compose verbatim (compose-style volume strings). Nil when
+	// the key is absent or null.
+	PiVolumes []string
+	// ProviderVolumes are extra bind mounts for the active provider
+	// container (llamacpp or ollama), passed through the same way. Nil when
+	// the key is absent or null.
+	ProviderVolumes []string
 }
 
 const defaultProvider = "llamacpp"
@@ -34,6 +42,8 @@ type rawConfig struct {
 	LlamacppPresetsFile string    `yaml:"llamacpp_presets_file"`
 	ContainerBackend    string    `yaml:"container_backend"`
 	Environment         yaml.Node `yaml:"environment"`
+	PiVolumes           []string  `yaml:"pi_volumes"`
+	ProviderVolumes     []string  `yaml:"provider_volumes"`
 }
 
 // Load reads the config at path. A missing file yields the defaults
@@ -73,6 +83,8 @@ func Load(path string) (Config, error) {
 		LlamacppPresetsFile: raw.LlamacppPresetsFile,
 		ContainerBackend:    backend,
 		Environment:         raw.Environment,
+		PiVolumes:           raw.PiVolumes,
+		ProviderVolumes:     raw.ProviderVolumes,
 	}, nil
 }
 

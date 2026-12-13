@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -224,5 +225,47 @@ func TestInvalidContainerBackend(t *testing.T) {
 	// Case-sensitive like provider: "Docker" is rejected, not defaulted.
 	if _, err := config.Load(writeFile(t, "container_backend: Docker")); err == nil {
 		t.Fatal("expected error for 'Docker'")
+	}
+}
+
+func TestPiVolumes(t *testing.T) {
+	cfg, err := config.Load(writeFile(t, "pi_volumes:\n  - ~/.gitconfig:/root/.gitconfig:ro\n  - ~/data:/root/data:ro"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	want := []string{"~/.gitconfig:/root/.gitconfig:ro", "~/data:/root/data:ro"}
+	if !reflect.DeepEqual(cfg.PiVolumes, want) {
+		t.Fatalf("PiVolumes = %q, want %q", cfg.PiVolumes, want)
+	}
+}
+
+func TestProviderVolumes(t *testing.T) {
+	cfg, err := config.Load(writeFile(t, "provider_volumes:\n  - /data/models:/models:ro"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	want := []string{"/data/models:/models:ro"}
+	if !reflect.DeepEqual(cfg.ProviderVolumes, want) {
+		t.Fatalf("ProviderVolumes = %q, want %q", cfg.ProviderVolumes, want)
+	}
+}
+
+func TestVolumesAbsent(t *testing.T) {
+	cfg, err := config.Load(writeFile(t, "provider: ollama"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.PiVolumes != nil || cfg.ProviderVolumes != nil {
+		t.Fatalf("volumes = %q/%q, want nil", cfg.PiVolumes, cfg.ProviderVolumes)
+	}
+}
+
+func TestVolumesNull(t *testing.T) {
+	cfg, err := config.Load(writeFile(t, "pi_volumes: null\nprovider_volumes: null"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.PiVolumes != nil || cfg.ProviderVolumes != nil {
+		t.Fatalf("volumes = %q/%q, want nil for explicit null", cfg.PiVolumes, cfg.ProviderVolumes)
 	}
 }
