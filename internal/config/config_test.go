@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/kcboschert/pitain/internal/config"
 )
 
@@ -146,6 +148,66 @@ func TestContainerBackendNull(t *testing.T) {
 	}
 	if cfg.ContainerBackend != "podman" {
 		t.Fatalf("ContainerBackend = %q, want podman", cfg.ContainerBackend)
+	}
+}
+
+// The environment key is absent: no override should be written.
+func TestEnvironmentAbsent(t *testing.T) {
+	cfg, err := config.Load(writeFile(t, "provider: ollama"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.HasEnvironment() {
+		t.Fatal("HasEnvironment() = true, want false")
+	}
+}
+
+func TestEnvironmentNull(t *testing.T) {
+	cfg, err := config.Load(writeFile(t, "environment: null"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.HasEnvironment() {
+		t.Fatal("HasEnvironment() = true, want false for explicit null")
+	}
+}
+
+// The list form passes through byte-for-byte: compose interpolates
+// ${...} itself, so the raw YAML must survive untouched.
+func TestEnvironmentListPassesThrough(t *testing.T) {
+	cfg, err := config.Load(writeFile(t, "environment:\n  - DEBUG\n  - API_KEY=${API_KEY}"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !cfg.HasEnvironment() {
+		t.Fatal("HasEnvironment() = false, want true")
+	}
+	out, err := yaml.Marshal(cfg.Environment)
+	if err != nil {
+		t.Fatalf("marshal error: %v", err)
+	}
+	want := "- DEBUG\n- API_KEY=${API_KEY}\n"
+	if string(out) != want {
+		t.Fatalf("environment YAML = %q, want %q", out, want)
+	}
+}
+
+// The map form works identically, like docker's environment attribute.
+func TestEnvironmentMapPassesThrough(t *testing.T) {
+	cfg, err := config.Load(writeFile(t, "environment:\n  DEBUG: \"true\"\n  API_KEY: secret"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !cfg.HasEnvironment() {
+		t.Fatal("HasEnvironment() = false, want true")
+	}
+	out, err := yaml.Marshal(cfg.Environment)
+	if err != nil {
+		t.Fatalf("marshal error: %v", err)
+	}
+	want := "DEBUG: \"true\"\nAPI_KEY: secret\n"
+	if string(out) != want {
+		t.Fatalf("environment YAML = %q, want %q", out, want)
 	}
 }
 

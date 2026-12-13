@@ -20,15 +20,20 @@ type Config struct {
 	// drives. Podman and Docker expose a compatible CLI for everything
 	// pitain uses, so the two are interchangeable.
 	ContainerBackend string
+	// Environment is the raw YAML node for the environment key, kept
+	// exactly as written so compose can interpret it (list or map form,
+	// ${...} interpolation included). Zero when the key is absent or null.
+	Environment yaml.Node
 }
 
 const defaultProvider = "llamacpp"
 const defaultContainerBackend = "podman"
 
 type rawConfig struct {
-	Provider            string `yaml:"provider"`
-	LlamacppPresetsFile string `yaml:"llamacpp_presets_file"`
-	ContainerBackend    string `yaml:"container_backend"`
+	Provider            string    `yaml:"provider"`
+	LlamacppPresetsFile string    `yaml:"llamacpp_presets_file"`
+	ContainerBackend    string    `yaml:"container_backend"`
+	Environment         yaml.Node `yaml:"environment"`
 }
 
 // Load reads the config at path. A missing file yields the defaults
@@ -63,5 +68,17 @@ func Load(path string) (Config, error) {
 	if backend != "podman" && backend != "docker" {
 		return Config{}, fmt.Errorf("Invalid container_backend '%s' in %s. Must be 'podman' or 'docker'.", backend, path)
 	}
-	return Config{Provider: provider, LlamacppPresetsFile: raw.LlamacppPresetsFile, ContainerBackend: backend}, nil
+	return Config{
+		Provider:            provider,
+		LlamacppPresetsFile: raw.LlamacppPresetsFile,
+		ContainerBackend:    backend,
+		Environment:         raw.Environment,
+	}, nil
+}
+
+// HasEnvironment reports whether the config file set environment to a
+// non-null value. An absent key leaves the node zero; an explicit null
+// carries the !!null tag. Both mean "no override".
+func (c Config) HasEnvironment() bool {
+	return c.Environment.Kind != 0 && c.Environment.Tag != "!!null"
 }

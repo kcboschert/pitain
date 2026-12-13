@@ -13,3 +13,4 @@
   - [ ] requires the tools we pre-install to be installed in another directory
 - [ ] Method of disabling web access
 - [ ] Option to use Docker instead of podman
+- [X] Environment variables in config file - skip interpolation and let podman/docker do it?

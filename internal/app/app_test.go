@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/kcboschert/pitain/internal/app"
 	"github.com/kcboschert/pitain/internal/config"
 )
@@ -421,6 +423,48 @@ func TestOverrideWrittenOnlyForDepsCommands(t *testing.T) {
 	}
 	if !sawDeps {
 		t.Fatal("deps did not create an override file")
+	}
+}
+
+// When the config sets environment, the agent compose call gets an
+// override file after the agent file, carrying the block verbatim, and
+// the file is removed once the command finishes.
+func TestOverrideAddedToAgent(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	var raw struct {
+		Environment yaml.Node `yaml:"environment"`
+	}
+	if err := yaml.Unmarshal([]byte("environment:\n  - DEBUG\n"), &raw); err != nil {
+		t.Fatal(err)
+	}
+
+	var content string
+	r := &fakeRunner{onCall: func() {
+		m, err := filepath.Glob(filepath.Join(tmp, "pitain-*.yaml"))
+		if err != nil || len(m) != 1 {
+			return
+		}
+		data, err := os.ReadFile(m[0])
+		if err == nil {
+			content = string(data)
+		}
+	}}
+	a, _, _ := newApp(r, config.Config{Provider: "llamacpp", Environment: raw.Environment})
+	if code := a.Run([]string{"down"}); code != 0 {
+		t.Fatalf("exit = %d", code)
+	}
+	args := r.calls[0].args
+	// compose -p proj -f agentFile -f override down
+	if len(args) != 8 || args[5] != "-f" || args[6] == "" {
+		t.Fatalf("args = %q, want override -f after agent file", args)
+	}
+	want := "services:\n  pitain:\n    environment:\n      - DEBUG\n"
+	if content != want {
+		t.Fatalf("override content = %q, want %q", content, want)
+	}
+	if _, err := os.Stat(args[6]); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("override file should be removed after Run: %v", err)
 	}
 }
 

@@ -3,12 +3,28 @@ package podman_test
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/kcboschert/pitain/internal/podman"
 )
+
+// envNode parses YAML the same way the config loader does and returns the
+// raw environment node, so tests exercise the real pass-through shape.
+func envNode(t *testing.T, yamlSrc string) yaml.Node {
+	t.Helper()
+	var raw struct {
+		Environment yaml.Node `yaml:"environment"`
+	}
+	if err := yaml.Unmarshal([]byte(yamlSrc), &raw); err != nil {
+		t.Fatalf("parse error: %v", err)
+	}
+	return raw.Environment
+}
 
 func TestComposeArgs(t *testing.T) {
 	got := podman.ComposeArgs("llamacpp", "pitain-deps", []string{"a.yaml", "b.yaml"}, []string{"up", "-d"})
@@ -58,6 +74,64 @@ func TestWritePresetOverrideEscapesQuote(t *testing.T) {
 	}
 	if !strings.Contains(string(data), `'/home/testuser/it''s.ini:/root/pitain-presets.ini:ro'`) {
 		t.Fatalf("override should escape the single quote, got %q", string(data))
+	}
+}
+
+func TestWriteEnvironmentOverrideList(t *testing.T) {
+	node := envNode(t, "environment:\n  - DEBUG\n  - API_KEY=${API_KEY}")
+	path, err := podman.WriteEnvironmentOverride(node)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	defer os.Remove(path)
+	want := "services:\n  pitain:\n    environment:\n" +
+		"      - DEBUG\n" +
+		"      - API_KEY=${API_KEY}\n"
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if string(data) != want {
+		t.Fatalf("override content = %q, want %q", string(data), want)
+	}
+}
+
+// The map form is indented the same way and passes through verbatim.
+func TestWriteEnvironmentOverrideMap(t *testing.T) {
+	node := envNode(t, "environment:\n  DEBUG: \"true\"\n  API_KEY: secret")
+	path, err := podman.WriteEnvironmentOverride(node)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	defer os.Remove(path)
+	want := "services:\n  pitain:\n    environment:\n" +
+		"      DEBUG: \"true\"\n" +
+		"      API_KEY: secret\n"
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if string(data) != want {
+		t.Fatalf("override content = %q, want %q", string(data), want)
+	}
+}
+
+// The file name must match the pitain-*.yaml temp pattern the app tests
+// glob for, and the caller owns cleanup.
+func TestWriteEnvironmentOverrideTempFile(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	node := envNode(t, "environment:\n  - DEBUG")
+	path, err := podman.WriteEnvironmentOverride(node)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	defer os.Remove(path)
+	if filepath.Dir(path) != tmp {
+		t.Fatalf("override path %q not in TMPDIR %q", path, tmp)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("override file should exist after write: %v", err)
 	}
 }
 

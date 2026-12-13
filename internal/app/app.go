@@ -239,6 +239,16 @@ func (a App) runAgent(profile string, sub []string) int {
 	}
 	name := Project(a.WorkDir)
 	files := []string{filepath.Join(dir, "compose.agent.yaml")}
+	// The environment override is only needed by agent commands; write it
+	// here so commands that don't run the agent never create a temp file.
+	if a.Cfg.HasEnvironment() {
+		path, err := podman.WriteEnvironmentOverride(a.Cfg.Environment)
+		if err != nil {
+			return a.fail(err)
+		}
+		defer os.Remove(path)
+		files = append(files, path)
+	}
 	args := podman.ComposeArgs(profile, name, files, sub)
 	if err := a.Runner.Run(a.agentEnv(), a.backend(), args...); err != nil {
 		return a.fail(err)

@@ -85,6 +85,13 @@ container_backend: podman
 # container and starts llama-server in router mode via --models-preset.
 # Accepts an absolute path or one starting with ~.
 llamacpp_presets_file: ~/presets.ini
+# Environment variables for the agent container (optional). Passed through
+# to compose verbatim, exactly like docker compose's `environment` attribute:
+# list or map form, bare names (forwarded from your shell), and ${VAR}
+# interpolation all work — compose resolves them at run time.
+environment:
+  - DEBUG
+  - API_KEY=${API_KEY}
 ```
 
 With a presets file, llama-server runs in **router mode**: each `[section]` in the INI file defines a model and its parameters, and requests are routed by the `"model"` field. Set your pi config's model to one of the preset section names. See the [llama.cpp preset docs](https://github.com/ggml-org/llama.cpp/blob/master/docs/preset.md) for the file format.

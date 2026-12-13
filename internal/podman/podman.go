@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // DepsProject is the shared compose project name for the dependency services.
@@ -94,6 +96,39 @@ func WritePresetOverride(hostPath string) (string, error) {
 	buf.WriteString("      - '" + PresetContainerPath + "'\n")
 	buf.WriteString("    volumes:\n")
 	buf.WriteString("      - '" + strings.ReplaceAll(volume, "'", "''") + "'\n")
+	if _, err := f.WriteString(buf.String()); err != nil {
+		f.Close()
+		os.Remove(f.Name())
+		return "", err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(f.Name())
+		return "", err
+	}
+	return f.Name(), nil
+}
+
+// WriteEnvironmentOverride writes a compose override file that adds the
+// config's environment block to the agent service, verbatim: list or map
+// form, bare names and ${...} interpolation are all left for compose to
+// interpret at run time. It returns the temp file's path; the caller
+// removes the file when done.
+func WriteEnvironmentOverride(env yaml.Node) (string, error) {
+	block, err := yaml.Marshal(env)
+	if err != nil {
+		return "", err
+	}
+	var buf strings.Builder
+	buf.WriteString("services:\n  pitain:\n    environment:\n")
+	for _, line := range strings.Split(strings.TrimRight(string(block), "\n"), "\n") {
+		buf.WriteString("      ")
+		buf.WriteString(line)
+		buf.WriteString("\n")
+	}
+	f, err := os.CreateTemp("", "pitain-*.yaml")
+	if err != nil {
+		return "", err
+	}
 	if _, err := f.WriteString(buf.String()); err != nil {
 		f.Close()
 		os.Remove(f.Name())
